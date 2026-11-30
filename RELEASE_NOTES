@@ -1,4 +1,37 @@
 ==============================================================
+Apache Wayang 1.2.0
+==============================================================
+This is a minor release of Apache Wayang as a top-level project.
+It focuses on new execution platforms, JDBC/SQL improvements, and
+maintenance (dependency updates, build/docs cleanup).
+
+New platforms / engines:
+- DuckDB platform support
+- BigQuery platform support (including cost profiling)
+- Trino platform support (including cost profiling)
+- Presto platform support (including cost profiling)
+
+JDBC / SQL / operators:
+- JDBC multi-source stage support
+- JDBC join operator improvements and related test fixes
+- Safer JDBC connection lifecycle and consumer boundary handling
+- Validate and escape table identifiers in JDBC sink operators
+- SQL-to-RDD driver bottleneck fix
+- Additional SQL type mappings (e.g. SHORT / BigDecimal)
+
+Java / API / other:
+- Move/improve Java CSV file source
+- TableSink-related fixes and build warning cleanups
+- ML TreeEncoder encodeIds configuration fix
+- Spatial-related application/benchmark work
+
+Project hygiene:
+- Remove remaining incubator/incubating references where applicable
+- Remove incubating DISCLAIMER (TLP)
+- Documentation improvements and parent-POM / CI validation fixes
+- Dependency and plugin upgrades (Spark, Jackson, Guava, Parquet, parent POM, etc.)
+
+==============================================================
 Apache Wayang 1.1.1
 ==============================================================
 This is a minor release of Apache Wayang. It is the first release as a top-level project.

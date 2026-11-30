@@ -1348,7 +1348,7 @@
                     <!--<dryRun>true</dryRun>-->
                     <updateWorkingCopyVersions>true</updateWorkingCopyVersions>
                     <updateDependencies>true</updateDependencies>
-                    <scmReleaseCommitComment>@{prefix} prepare release 1.1.0</scmReleaseCommitComment>
+                    <scmReleaseCommitComment>@{prefix} prepare release 1.2.0</scmReleaseCommitComment>
                     <tagNameFormat>apache-@{project.artifactId}-@{project.version}</tagNameFormat>
                 </configuration>
             </plugin>
