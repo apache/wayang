@@ -18,26 +18,32 @@
 
 package org.apache.wayang.api.sql.calcite.converter;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.apache.calcite.rel.core.Aggregate;
 import org.apache.calcite.rel.core.AggregateCall;
 import org.apache.calcite.rel.type.RelDataTypeField;
 import org.apache.wayang.api.sql.calcite.converter.functions.AggregateAddCols;
+import org.apache.wayang.api.sql.calcite.converter.functions.AggregateCubeRollUp;
 import org.apache.wayang.api.sql.calcite.converter.functions.AggregateFunction;
 import org.apache.wayang.api.sql.calcite.converter.functions.AggregateKeyExtractor;
 import org.apache.wayang.api.sql.calcite.converter.functions.AggregateGetResult;
 import org.apache.wayang.api.sql.calcite.rel.WayangAggregate;
 
 import org.apache.wayang.basic.data.Record;
+import org.apache.wayang.basic.function.RollUpDescriptor;
+import org.apache.wayang.basic.operators.CubeOperator;
 import org.apache.wayang.basic.operators.GlobalReduceOperator;
 import org.apache.wayang.basic.operators.MapOperator;
 import org.apache.wayang.basic.operators.ReduceByOperator;
 import org.apache.wayang.core.function.ReduceDescriptor;
 import org.apache.wayang.core.function.TransformationDescriptor;
 import org.apache.wayang.core.plan.wayangplan.Operator;
+import org.apache.wayang.core.types.DataSetType;
 import org.apache.wayang.core.types.DataUnitType;
 
 public class WayangAggregateVisitor extends WayangRelNodeVisitor<WayangAggregate> {
@@ -61,8 +67,15 @@ public class WayangAggregateVisitor extends WayangRelNodeVisitor<WayangAggregate
 
         
         final Operator aggregateOperator;
-        
-        if (wayangRelNode.getGroupCount() > 0) {
+        final Aggregate.Group groupType = wayangRelNode.getGroupType();
+
+        if (groupType == Aggregate.Group.CUBE) {
+            aggregateOperator = this.createCubeOperator(wayangRelNode, aggregateCalls);
+        } else if (groupType != Aggregate.Group.SIMPLE) {
+            throw new UnsupportedOperationException(String.format(
+                    "Grouping sets of type %s are not supported yet, only CUBE is: %s",
+                    groupType, wayangRelNode.getGroupSets()));
+        } else if (wayangRelNode.getGroupCount() > 0) {
             aggregateOperator = new ReduceByOperator<>(
                     new TransformationDescriptor<>(
                             new AggregateKeyExtractor(groupingFields), Record.class,
@@ -103,5 +116,29 @@ public class WayangAggregateVisitor extends WayangRelNodeVisitor<WayangAggregate
         aggregateOperator.connectTo(0, mapOperator2, 0);
 
         return mapOperator2;
+    }
+
+    /**
+     * Creates a {@link CubeOperator} for {@code GROUP BY CUBE(...)}. It works on the records produced by
+     * {@link AggregateAddCols}, so it reuses the {@link AggregateFunction} of plain aggregates; the
+     * {@link AggregateCubeRollUp} clears rolled-up grouping fields and fills in {@code GROUPING(...)} columns.
+     */
+    private Operator createCubeOperator(final WayangAggregate wayangRelNode, final List<AggregateCall> aggregateCalls) {
+        final int[] groupingFields = wayangRelNode.getGroupSet().toArray();
+        final int numInputFields = wayangRelNode.getInput().getRowType().getFieldCount();
+
+        final List<TransformationDescriptor<Record, ?>> dimensions = new ArrayList<>(groupingFields.length);
+        for (final int field : groupingFields) {
+            dimensions.add(new TransformationDescriptor<>(record -> record.getField(field), Record.class, Object.class));
+        }
+
+        return new CubeOperator<>(
+                dimensions,
+                new ReduceDescriptor<>(new AggregateFunction(aggregateCalls),
+                        DataUnitType.createGrouped(Record.class),
+                        DataUnitType.createBasicUnchecked(Record.class)),
+                new RollUpDescriptor<>(new AggregateCubeRollUp(groupingFields, aggregateCalls, numInputFields),
+                        Record.class),
+                DataSetType.createDefault(Record.class));
     }
 }

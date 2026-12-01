@@ -949,7 +949,7 @@ class SqlToWayangRelTest {
      * @throws SqlParseException
      * @throws SQLException
      */
-    private Tuple2<Collection<Record>, WayangPlan> buildCollectorAndWayangPlan(final SqlContext context,
+    static Tuple2<Collection<Record>, WayangPlan> buildCollectorAndWayangPlan(final SqlContext context,
             final String sql, final String... udfJars) throws SqlParseException, SQLException {
         final Properties configProperties = Optimizer.ConfigProperties.getDefaults();
         final RelDataTypeFactory relDataTypeFactory = new JavaTypeFactoryImpl();
@@ -976,14 +976,14 @@ class SqlToWayangRelTest {
         return new Tuple2<>(collector, wayangPlan);
     }
 
-    private SqlContext createSqlContext(final String tableResourceName)
+    static SqlContext createSqlContext(final String tableResourceName)
             throws IOException, ParseException, SQLException {
         final String calciteModel = "{\r\n" + "    \"calcite\": {\r\n" + "      \"version\": \"1.0\",\r\n"
                 + "      \"defaultSchema\": \"wayang\",\r\n" + "      \"schemas\": [\r\n" + "        {\r\n"
                 + "          \"name\": \"fs\",\r\n" + "          \"type\": \"custom\",\r\n"
                 + "          \"factory\": \"org.apache.calcite.adapter.file.FileSchemaFactory\",\r\n"
                 + "          \"operand\": {\r\n" + "            \"directory\": \"" + "/"
-                + this.getClass().getResource("/data").getPath() + "\"\r\n" + "          }\r\n" + "        }\r\n"
+                + SqlToWayangRelTest.class.getResource("/data").getPath() + "\"\r\n" + "          }\r\n" + "        }\r\n"
                 + "      ]\r\n" + "    }\r\n" + "  }";
 
         final JsonNode calciteModelJSON = new ObjectMapper().readTree(calciteModel);
@@ -991,7 +991,7 @@ class SqlToWayangRelTest {
         final Configuration configuration = new ModelParser(new Configuration(), calciteModelJSON).setProperties();
         assertNotNull(configuration, "Could not get configuration with calcite model: " + calciteModel);
 
-        final String dataPath = this.getClass().getResource(tableResourceName).getPath();
+        final String dataPath = SqlToWayangRelTest.class.getResource(tableResourceName).getPath();
         assertTrue(dataPath != null && !dataPath.isEmpty(),
                 "Could not get table resource from path: " + tableResourceName);
 
