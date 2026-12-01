@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Roll-up function for SQL {@code GROUP BY CUBE(...)}. It operates on records as produced by {@link AggregateAddCols},
+ * Roll-up function for SQL grouping sets ({@code GROUP BY CUBE(...)}, {@code GROUP BY ROLLUP(...)}). It operates on records as produced by {@link AggregateAddCols},
  * i.e., the input fields followed by one column per aggregate call (and a trailing count column), and
  * <ul>
  * <li>sets the rolled-up grouping fields to {@code null}, and</li>
@@ -38,7 +38,7 @@ import java.util.Set;
  * </ul>
  * Always returns a fresh record, as required by {@link RollUpDescriptor}.
  */
-public class AggregateCubeRollUp implements RollUpDescriptor.SerializableRollUpFunction<Record> {
+public class AggregateGroupingSetsRollUp implements RollUpDescriptor.SerializableRollUpFunction<Record> {
 
     /**
      * Input field index of each cube dimension.
@@ -61,7 +61,7 @@ public class AggregateCubeRollUp implements RollUpDescriptor.SerializableRollUpF
      * @param aggregateCalls the aggregate calls of the aggregate
      * @param numInputFields number of fields of the aggregate's input, i.e., the offset of the aggregate columns
      */
-    public AggregateCubeRollUp(final int[] groupingFields,
+    public AggregateGroupingSetsRollUp(final int[] groupingFields,
                                final List<AggregateCall> aggregateCalls,
                                final int numInputFields) {
         this.groupingFields = groupingFields.clone();

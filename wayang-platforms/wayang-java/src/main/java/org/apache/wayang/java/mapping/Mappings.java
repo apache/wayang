@@ -39,6 +39,7 @@ public class Mappings {
             new MapPartitionsMapping(),
             new ReduceByMapping(),
             new CubeMapping(),
+            new RollupMapping(),
             new CollectionSourceMapping(),
             new LocalCallbackSinkMapping(),
             new GlobalReduceMapping(),

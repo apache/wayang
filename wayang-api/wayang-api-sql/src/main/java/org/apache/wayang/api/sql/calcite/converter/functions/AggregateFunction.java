@@ -85,7 +85,7 @@ public class AggregateFunction
                     }
                     break;
                 case GROUPING:
-                    // Set by AggregateCubeRollUp; identical for all records of a group.
+                    // Set by AggregateGroupingSetsRollUp; identical for all records of a group.
                     resValues[counter] = field1;
                     break;
                 default:

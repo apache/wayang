@@ -18,26 +18,21 @@
 
 package org.apache.wayang.api.sql;
 
-import org.apache.wayang.api.sql.context.SqlContext;
-import org.apache.wayang.basic.data.Record;
-import org.apache.wayang.basic.data.Tuple2;
 import org.apache.wayang.basic.operators.CubeOperator;
 import org.apache.wayang.basic.operators.ReduceByOperator;
 import org.apache.wayang.core.plan.wayangplan.Operator;
-import org.apache.wayang.core.plan.wayangplan.PlanTraversal;
 import org.apache.wayang.core.plan.wayangplan.WayangPlan;
-import org.apache.wayang.java.Java;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
+import static org.apache.wayang.api.sql.GroupingSetsTestSupport.assertSameMultiset;
+import static org.apache.wayang.api.sql.GroupingSetsTestSupport.buildPlan;
+import static org.apache.wayang.api.sql.GroupingSetsTestSupport.executeOnJava;
+import static org.apache.wayang.api.sql.GroupingSetsTestSupport.operatorsOf;
+import static org.apache.wayang.api.sql.GroupingSetsTestSupport.row;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -46,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Tests the translation of SQL {@code GROUP BY CUBE(...)} into a {@link CubeOperator} and its execution.
  * <p>
- * Test data ({@code exampleCube.csv}):
+ * Test data ({@code exampleCube.csv}, see {@link GroupingSetsTestSupport}):
  * <pre>
  * REGION | PRODUCT | AMOUNT
  * EU     | apple   | 10
@@ -57,8 +52,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SqlGroupByCubeTest {
 
-    private static final String TABLE = "/data/exampleCube.csv";
-
     // ---------------------------------------------------------------------------------------------------------------
     // Plan structure
     // ---------------------------------------------------------------------------------------------------------------
@@ -66,7 +59,7 @@ class SqlGroupByCubeTest {
     @Test
     void cubeIsTranslatedToCubeOperator() throws Exception {
         final WayangPlan plan = buildPlan(
-                "SELECT REGION, PRODUCT, SUM(AMOUNT) FROM fs.exampleCube GROUP BY CUBE(REGION, PRODUCT)").field1;
+                "SELECT REGION, PRODUCT, SUM(AMOUNT) FROM fs.exampleCube GROUP BY CUBE(REGION, PRODUCT)");
 
         final Collection<Operator> operators = operatorsOf(plan);
         assertEquals(1, operators.stream().filter(op -> op instanceof CubeOperator).count(),
@@ -78,7 +71,7 @@ class SqlGroupByCubeTest {
     @Test
     void cubeOperatorHasOneDimensionPerCubeColumn() throws Exception {
         final WayangPlan plan = buildPlan(
-                "SELECT REGION, PRODUCT, SUM(AMOUNT) FROM fs.exampleCube GROUP BY CUBE(REGION, PRODUCT)").field1;
+                "SELECT REGION, PRODUCT, SUM(AMOUNT) FROM fs.exampleCube GROUP BY CUBE(REGION, PRODUCT)");
 
         final CubeOperator<?> cube = (CubeOperator<?>) operatorsOf(plan).stream()
                 .filter(op -> op instanceof CubeOperator)
@@ -91,7 +84,7 @@ class SqlGroupByCubeTest {
     @Test
     void plainGroupByIsStillTranslatedToReduceBy() throws Exception {
         final WayangPlan plan = buildPlan(
-                "SELECT REGION, PRODUCT, SUM(AMOUNT) FROM fs.exampleCube GROUP BY REGION, PRODUCT").field1;
+                "SELECT REGION, PRODUCT, SUM(AMOUNT) FROM fs.exampleCube GROUP BY REGION, PRODUCT");
 
         final Collection<Operator> operators = operatorsOf(plan);
         assertTrue(operators.stream().anyMatch(op -> op.getClass() == ReduceByOperator.class),
@@ -100,13 +93,6 @@ class SqlGroupByCubeTest {
                 () -> "Expected no CubeOperator in " + operators);
     }
 
-    @Test
-    void rollupIsRejectedInsteadOfSilentlyComputingAPlainGroupBy() {
-        // ROLLUP(a, b) has the grouping sets {(a, b), (a), ()}, which a CUBE cannot express. Until it is supported,
-        // translation must fail loudly rather than ignoring the grouping sets.
-        assertThrows(UnsupportedOperationException.class, () -> buildPlan(
-                "SELECT REGION, PRODUCT, SUM(AMOUNT) FROM fs.exampleCube GROUP BY ROLLUP(REGION, PRODUCT)"));
-    }
 
     @Test
     void arbitraryGroupingSetsAreRejected() {
@@ -245,68 +231,5 @@ class SqlGroupByCubeTest {
                 row(null, "pear", 1, 0, 5),
                 row(null, null, 1, 1, 25)
         ), result);
-    }
-
-    // ---------------------------------------------------------------------------------------------------------------
-    // Helpers
-    // ---------------------------------------------------------------------------------------------------------------
-
-    private static Tuple2<Collection<Record>, WayangPlan> buildPlan(final String sql) throws Exception {
-        final SqlContext sqlContext = SqlToWayangRelTest.createSqlContext(TABLE);
-        return SqlToWayangRelTest.buildCollectorAndWayangPlan(sqlContext, sql);
-    }
-
-    private static List<List<Object>> executeOnJava(final String sql) throws Exception {
-        final SqlContext sqlContext = SqlToWayangRelTest.createSqlContext(TABLE);
-        final Tuple2<Collection<Record>, WayangPlan> t = SqlToWayangRelTest.buildCollectorAndWayangPlan(sqlContext, sql);
-        final WayangPlan plan = t.field1;
-
-        PlanTraversal.upstream().traverse(plan.getSinks()).getTraversedNodes()
-                .forEach(node -> node.addTargetPlatform(Java.platform()));
-        sqlContext.execute(plan);
-
-        return t.field0.stream().map(SqlGroupByCubeTest::normalize).collect(Collectors.toList());
-    }
-
-    private static Collection<Operator> operatorsOf(final WayangPlan plan) {
-        return PlanTraversal.upstream().traverse(plan.getSinks()).getTraversedNodes();
-    }
-
-    /**
-     * Converts a {@link Record} into a list in which integral numbers are {@link Long}s and floating-point numbers
-     * are {@link Double}s, so that assertions do not depend on the exact numeric types produced by the SQL layer.
-     */
-    private static List<Object> normalize(final Record record) {
-        final List<Object> values = new ArrayList<>(record.size());
-        for (int i = 0; i < record.size(); i++) {
-            values.add(normalizeValue(record.getField(i)));
-        }
-        return values;
-    }
-
-    private static Object normalizeValue(final Object value) {
-        if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte) {
-            return ((Number) value).longValue();
-        }
-        if (value instanceof Float || value instanceof Double) {
-            return ((Number) value).doubleValue();
-        }
-        return value;
-    }
-
-    private static List<Object> row(final Object... values) {
-        return Arrays.stream(values).map(SqlGroupByCubeTest::normalizeValue).collect(Collectors.toList());
-    }
-
-    /**
-     * Compares two collections as multisets, i.e., ignoring order but respecting duplicates.
-     */
-    private static void assertSameMultiset(final Collection<List<Object>> expected,
-                                           final Collection<List<Object>> actual) {
-        final Map<List<Object>, Long> expectedCounts = expected.stream()
-                .collect(Collectors.groupingBy(Function.identity(), HashMap::new, Collectors.counting()));
-        final Map<List<Object>, Long> actualCounts = actual.stream()
-                .collect(Collectors.groupingBy(Function.identity(), HashMap::new, Collectors.counting()));
-        assertEquals(expectedCounts, actualCounts, () -> String.format("Expected %s but got %s", expected, actual));
     }
 }
