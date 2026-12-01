@@ -10,6 +10,7 @@
 
 # Maven
 **/target/
+.m2/
 
 # Mac OS X
 **/.DS_Store

@@ -1,0 +1,29 @@
+name: apache-wayang
+
+services:
+  base:
+    platform: linux/arm64
+    container_name: wayang-base
+    build:
+      context: .
+      dockerfile: ./docker/Dockerfile.base
+
+  app:
+    platform: linux/arm64
+    container_name: wayang-app
+    build:
+      context: .
+      dockerfile: ./docker/Dockerfile.app
+    depends_on:
+      - base
+    ports:
+      - 8888:8888
+    volumes:
+      - ./:/var/www/html
+      - ./data/:/opt/data
+      - ./.m2/repository:/root/.m2/repository
+    tty: true
+    restart: always
+
+networks:
+  wayang-network:

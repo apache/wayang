@@ -1,0 +1,92 @@
+# Ubuntu (glibc) based: native libraries used by Wayang's dependencies (TensorFlow, ONNX Runtime, DuckDB) are built
+# against glibc and fail to load or crash on Alpine (musl).
+FROM maven:3-eclipse-temurin-25
+
+USER root
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    g++ \
+    curl \
+    gnupg \
+    libsnappy-dev \
+    libzip-dev \
+    openssl \
+    python3 \
+    python3-dev \
+    python3-pip \
+    python3-build \
+    unzip \
+    wget \
+    ca-certificates \
+    bash \
+    jq \
+    grep \
+    protobuf-compiler \
+    libprotobuf-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Scala kernel (same version as the project's scala.version; 2.12.21 is the first 2.12 release supporting JDK 25)
+ENV SCALA_VERSION=2.12.21 \
+    SCALA_HOME=/usr/share/scala
+
+RUN cd "/tmp" && \
+    wget --no-verbose "https://scala-lang.org/files/archive/scala-${SCALA_VERSION}.tgz" && \
+    tar xzf "scala-${SCALA_VERSION}.tgz" && \
+    mkdir "${SCALA_HOME}" && \
+    rm "/tmp/scala-${SCALA_VERSION}/bin/"*.bat && \
+    mv "/tmp/scala-${SCALA_VERSION}/bin" "/tmp/scala-${SCALA_VERSION}/lib" "${SCALA_HOME}" && \
+    ln -s "${SCALA_HOME}/bin/"* "/usr/bin/" && \
+    rm -rf "/tmp/"*
+
+# Install Hadoop
+# 3.4.3 is the first Hadoop release that works on JDK 23+ (HADOOP-19212); keep in sync with hadoop.version in pom.xml.
+ENV HADOOP_VERSION=3.4.3 \
+    HADOOP_HOME=/usr/local/hadoop \
+    HADOOP_OPTS=-Djava.library.path=/usr/local/hadoop/lib/native
+# Separate ENV: variables set in an ENV instruction are only visible to later instructions.
+ENV PATH="$PATH:${HADOOP_HOME}/bin:${HADOOP_HOME}/sbin"
+
+RUN curl https://archive.apache.org/dist/hadoop/core/hadoop-${HADOOP_VERSION}/hadoop-${HADOOP_VERSION}.tar.gz --output hadoop-${HADOOP_VERSION}.tar.gz \
+ && tar -zxf hadoop-${HADOOP_VERSION}.tar.gz \
+ && rm hadoop-${HADOOP_VERSION}.tar.gz \
+ && mv hadoop-${HADOOP_VERSION} ${HADOOP_HOME} \
+ && mkdir -p /usr/local/hadoop/logs
+
+
+
+# HDFS: NameNode (NN):
+#   9000  = fs.defaultFS			(IPC / File system metadata operations)
+#   8022  = dfs.namenode.servicerpc-address	(optional port used by HDFS daemons to avoid sharing RPC port)
+#   50070 = dfs.namenode.http-address	(HTTP  / NN Web UI)
+#   50470 = dfs.namenode.https-address	(HTTPS / Secure UI)
+# HDFS: DataNode (DN):
+#   50010 = dfs.datanode.address		(Data transfer)
+#   50020 = dfs.datanode.ipc.address	(IPC / metadata operations)
+#   50075 = dfs.datanode.http.address	(HTTP  / DN Web UI)
+#   50475 = dfs.datanode.https.address	(HTTPS / Secure UI)
+# HDFS: Secondary NameNode (SNN)
+#   50090 = dfs.secondary.http.address	(HTTP / Checkpoint for NameNode metadata)
+EXPOSE 9000 50070 50010 50020 50075 50090
+
+# Install Spark
+ENV SPARK_VERSION=3.5.10 \
+    SPARK_HOME=/usr/local/spark \
+    SPARK_DIST_CLASSPATH="$HADOOP_HOME/etc/hadoop/*:$HADOOP_HOME/share/hadoop/common/lib/*:$HADOOP_HOME/share/hadoop/common/*:$HADOOP_HOME/share/hadoop/hdfs/*:$HADOOP_HOME/share/hadoop/hdfs/lib/*:$HADOOP_HOME/share/hadoop/hdfs/*:$HADOOP_HOME/share/hadoop/yarn/lib/*:$HADOOP_HOME/share/hadoop/yarn/*:$HADOOP_HOME/share/hadoop/mapreduce/lib/*:$HADOOP_HOME/share/hadoop/mapreduce/*:$HADOOP_HOME/share/hadoop/tools/lib/*"
+ENV PATH="$PATH:${SPARK_HOME}/bin"
+
+RUN curl https://dlcdn.apache.org/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz --output spark-${SPARK_VERSION}-bin-hadoop3.tgz  \
+ && tar -zxf spark-${SPARK_VERSION}-bin-hadoop3.tgz \
+ && rm spark-${SPARK_VERSION}-bin-hadoop3.tgz \
+ && mv spark-${SPARK_VERSION}-bin-hadoop3 ${SPARK_HOME}
+
+
+# "Installing Flink"
+ENV FLINK_VERSION=1.20.5 \
+    FLINK_HOME=/usr/local/flink
+ENV PATH="$PATH:${FLINK_HOME}/bin"
+
+RUN curl https://dlcdn.apache.org/flink/flink-${FLINK_VERSION}/flink-${FLINK_VERSION}-bin-scala_2.12.tgz --output flink-${FLINK_VERSION}-bin-scala_2.12.tgz \
+ && tar -zxf flink-${FLINK_VERSION}-bin-scala_2.12.tgz \
+ && rm flink-${FLINK_VERSION}-bin-scala_2.12.tgz \
+ && mv flink-${FLINK_VERSION} ${FLINK_HOME}
