@@ -83,6 +83,8 @@ public class FlinkTsvFileSink<Type extends Tuple2<?, ?>> extends UnarySink<Type>
 
         map.writeAsText(targetPath)
             .setParallelism(flinkExecutor.fee.getParallelism());
+        // Flink only registers the sink, so we run the job to execute eagerly as modelled below.
+        FlinkExecutionOperator.executeRegisteredSinks(flinkExecutor, this);
 
         return ExecutionOperator.modelEagerExecution(inputs, outputs, operatorContext);
     }

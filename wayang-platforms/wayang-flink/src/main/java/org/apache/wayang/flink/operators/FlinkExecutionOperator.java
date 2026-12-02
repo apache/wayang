@@ -18,6 +18,7 @@
 
 package org.apache.wayang.flink.operators;
 
+import org.apache.wayang.core.api.exception.WayangException;
 import org.apache.wayang.core.optimizer.OptimizationContext;
 import org.apache.wayang.core.plan.wayangplan.ExecutionOperator;
 import org.apache.wayang.core.platform.ChannelInstance;
@@ -55,6 +56,25 @@ public interface FlinkExecutionOperator extends ExecutionOperator, Serializable 
 
     default <Type> Collection<Type> getBroadCastFunction(String name){
         return null;
+    }
+
+    /**
+     * Runs the Flink job of the {@code flinkExecutor} to execute the data sinks that have been registered on its
+     * {@link org.apache.flink.api.java.ExecutionEnvironment} since its last run, e.g., via
+     * {@link org.apache.flink.api.java.DataSet#writeAsText(String)}. Flink registers such sinks lazily, so operators
+     * that model an eager execution must call this. Operators that use a Flink action, such as
+     * {@link org.apache.flink.api.java.DataSet#collect()}, already run the job and must not call this, as Flink refuses
+     * to run a job without new data sinks.
+     *
+     * @param flinkExecutor whose job should be run
+     * @param operator      that registered the data sinks, used to name the job
+     */
+    static void executeRegisteredSinks(FlinkExecutor flinkExecutor, ExecutionOperator operator) {
+        try {
+            flinkExecutor.fee.execute(String.valueOf(operator));
+        } catch (Exception e) {
+            throw new WayangException(String.format("Executing the Flink job of %s failed.", operator), e);
+        }
     }
 
 }

@@ -19,7 +19,7 @@
 package org.apache.wayang.java.operators;
 
 import org.apache.wayang.basic.data.GroupingKey;
-import org.apache.wayang.basic.data.Tuple2;
+import org.apache.wayang.basic.function.GroupingSetsExpander;
 import org.apache.wayang.basic.operators.GroupingSetsOperator;
 import org.apache.wayang.core.api.Configuration;
 import org.apache.wayang.core.function.TransformationDescriptor;
@@ -36,28 +36,21 @@ import org.apache.wayang.java.channels.JavaChannelInstance;
 import org.apache.wayang.java.channels.StreamChannel;
 import org.apache.wayang.java.execution.JavaExecutor;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.BinaryOperator;
-import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Java execution logic shared by all {@link GroupingSetsOperator}s ({@link JavaCubeOperator},
  * {@link JavaRollupOperator}), which differ only in their grouping sets.
  * <p>
- * Every input element is expanded into one rolled-up copy per grouping set, keyed by its {@link GroupingKey}. The
- * copies are then reduced per key. As the roll-up yields fresh elements, the reduce function may safely mutate its
- * arguments without affecting the input or other grouping sets.
+ * Every input element is expanded by a {@link GroupingSetsExpander} into one rolled-up copy per grouping set, keyed by
+ * its {@link GroupingKey}. The copies are then reduced per key.
  */
 final class GroupingSetsExecution {
 
@@ -74,19 +67,12 @@ final class GroupingSetsExecution {
         assert inputs.length == operator.getNumInputs();
         assert outputs.length == operator.getNumOutputs();
 
-        final List<Function<Type, ?>> dimensionExtractors = new ArrayList<>(operator.getNumDimensions());
-        for (TransformationDescriptor<Type, ?> dimensionDescriptor : operator.getDimensionDescriptors()) {
-            dimensionExtractors.add(javaExecutor.getCompiler().compile(dimensionDescriptor));
-        }
+        final GroupingSetsExpander<Type> expander = GroupingSetsExpander.of(operator);
         final BinaryOperator<Type> reduceFunction = javaExecutor.getCompiler().compile(operator.getReduceDescriptor());
-        final BiFunction<Type, Set<Integer>, Type> rollUpFunction = operator.getRollUpDescriptor().getJavaImplementation();
         JavaExecutor.openFunction(operator, reduceFunction, inputs, operatorContext);
 
-        final List<Set<Integer>> groupingSets = operator.getGroupingSets();
-        final List<Set<Integer>> rolledUpDimensions = complements(groupingSets, operator.getNumDimensions());
-
         final Map<GroupingKey, Type> reductionResult = ((JavaChannelInstance) inputs[0]).<Type>provideStream()
-                .flatMap(element -> expand(element, dimensionExtractors, groupingSets, rolledUpDimensions, rollUpFunction))
+                .flatMap(element -> expander.expand(element).stream())
                 .collect(Collectors.toMap(entry -> entry.field0, entry -> entry.field1, reduceFunction));
         ((CollectionChannel.Instance) outputs[0]).accept(reductionResult.values());
 
@@ -116,47 +102,5 @@ final class GroupingSetsExecution {
     static List<ChannelDescriptor> getSupportedOutputChannels(GroupingSetsOperator<?> operator, int index) {
         assert index <= operator.getNumOutputs() || (index == 0 && operator.getNumOutputs() == 0);
         return Collections.singletonList(CollectionChannel.DESCRIPTOR);
-    }
-
-    /**
-     * Expands an element into one (grouping key, rolled-up copy) pair per grouping set.
-     */
-    private static <Type> Stream<Tuple2<GroupingKey, Type>> expand(
-            Type element,
-            List<Function<Type, ?>> dimensionExtractors,
-            List<Set<Integer>> groupingSets,
-            List<Set<Integer>> rolledUpDimensions,
-            BiFunction<Type, Set<Integer>, Type> rollUpFunction) {
-        final List<Object> dimensionValues = new ArrayList<>(dimensionExtractors.size());
-        for (Function<Type, ?> dimensionExtractor : dimensionExtractors) {
-            dimensionValues.add(dimensionExtractor.apply(element));
-        }
-
-        final List<Tuple2<GroupingKey, Type>> expansion = new ArrayList<>(groupingSets.size());
-        for (int i = 0; i < groupingSets.size(); i++) {
-            final List<Object> keyValues = new ArrayList<>(dimensionValues);
-            for (int rolledUpDimension : rolledUpDimensions.get(i)) {
-                keyValues.set(rolledUpDimension, null);
-            }
-            expansion.add(new Tuple2<>(
-                    new GroupingKey(groupingSets.get(i), keyValues),
-                    rollUpFunction.apply(element, rolledUpDimensions.get(i))));
-        }
-        return expansion.stream();
-    }
-
-    /**
-     * Computes, for each grouping set, the set of dimensions that it rolls up.
-     */
-    private static List<Set<Integer>> complements(List<Set<Integer>> groupingSets, int numDimensions) {
-        final List<Set<Integer>> complements = new ArrayList<>(groupingSets.size());
-        for (Set<Integer> groupingSet : groupingSets) {
-            final Set<Integer> complement = new HashSet<>();
-            for (int dimension = 0; dimension < numDimensions; dimension++) {
-                if (!groupingSet.contains(dimension)) complement.add(dimension);
-            }
-            complements.add(Set.copyOf(complement));
-        }
-        return complements;
     }
 }
