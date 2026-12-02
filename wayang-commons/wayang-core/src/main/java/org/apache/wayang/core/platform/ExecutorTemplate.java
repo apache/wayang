@@ -178,6 +178,24 @@ public abstract class ExecutorTemplate extends AbstractReferenceCountable implem
         return sb.append(']').toString();
     }
 
+    /**
+     * Disposes all {@link ExecutionResource}s that are still registered with this instance. As each of them releases
+     * its reference on this instance, this instance is disposed in turn, once nothing else references it.
+     * <p>
+     * Meant for the end of a job, when no registered resource can be used anymore, but some may still be
+     * referenced: e.g., {@link ChannelInstance}s are pinned down by their lineage until it is executed, which never
+     * happens for lazy outputs that nobody consumes, such as the final outputs of all but the last loop iteration.
+     * Without this, such resources would keep this instance and its platform resources, e.g., a SparkContext, alive.
+     */
+    public void disposeRegisteredResources() {
+        for (ExecutionResource resource : new ArrayList<>(this.registeredResources)) {
+            // Disposing a resource may dispose others, which then unregister themselves.
+            if (this.registeredResources.contains(resource)) {
+                resource.dispose();
+            }
+        }
+    }
+
     @Override
     public void dispose() {
         if (this.getNumReferences() != 0) {

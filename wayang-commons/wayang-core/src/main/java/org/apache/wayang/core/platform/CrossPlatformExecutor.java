@@ -614,6 +614,16 @@ public class CrossPlatformExecutor implements ExecutionState {
         // Release global resources.
         this.globalResources.forEach(resource -> resource.noteDiscardedReference(true));
         this.globalResources.clear();
+
+        // The Executors may still be referenced by resources that can no longer be used but were never released,
+        // e.g., ChannelInstances pinned down by lineage that is never executed. Dispose these resources, so that the
+        // Executors are disposed as well and do not leak their platform resources, such as a SparkContext.
+        for (Executor executor : this.executors.values()) {
+            if (!executor.isDisposed() && executor instanceof ExecutorTemplate) {
+                ((ExecutorTemplate) executor).disposeRegisteredResources();
+            }
+        }
+        this.executors.clear();
     }
 
     /**
