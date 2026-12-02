@@ -67,6 +67,8 @@ public class FlinkTextFileSink<Type> extends TextFileSink<Type> implements Flink
 
         inputDataset.writeAsText(this.textFileUrl)
             .setParallelism(flinkExecutor.fee.getParallelism());
+        // Flink only registers the sink, so we run the job to execute eagerly as modelled below.
+        FlinkExecutionOperator.executeRegisteredSinks(flinkExecutor, this);
 
         return ExecutionOperator.modelEagerExecution(inputs, outputs, operatorContext);
     }

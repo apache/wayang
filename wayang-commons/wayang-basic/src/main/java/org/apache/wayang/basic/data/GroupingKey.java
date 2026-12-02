@@ -19,11 +19,12 @@
 package org.apache.wayang.basic.data;
 
 import java.io.Serializable;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Key under which a CUBE groups its elements: a grouping set, i.e., the positions of the dimensions that are grouped
@@ -32,12 +33,22 @@ import java.util.Set;
  * <p>
  * Because the grouping set takes part in {@link #equals(Object)}, a dimension that is genuinely {@code null} in the
  * data is never confused with a rolled-up dimension.
+ * <p>
+ * Distributed platforms ship keys between workers, so the state is held in plain arrays only: Kryo, which Flink uses
+ * for generic types and Spark optionally, rebuilds {@link java.util.Collection}s by calling {@code add()} and thus
+ * cannot deserialize immutable JDK collections. Accessors expose unmodifiable collection views instead.
  */
 public final class GroupingKey implements Serializable {
 
-    private final Set<Integer> groupingSet;
+    /**
+     * Positions of the dimensions that are grouped on, sorted ascendingly and without duplicates.
+     */
+    private final int[] groupingSet;
 
-    private final List<Object> values;
+    /**
+     * One value per dimension, {@code null} for rolled-up dimensions. Never modified after construction.
+     */
+    private final Object[] values;
 
     /**
      * Creates a new instance.
@@ -48,19 +59,22 @@ public final class GroupingKey implements Serializable {
      *                                  not {@code null}
      */
     public GroupingKey(final Set<Integer> groupingSet, final List<?> values) {
-        this.groupingSet = Set.copyOf(Objects.requireNonNull(groupingSet, "groupingSet"));
-        this.values = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(values, "values")));
+        this.values = Objects.requireNonNull(values, "values").toArray();
+        this.groupingSet = Objects.requireNonNull(groupingSet, "groupingSet").stream()
+                .mapToInt(Integer::intValue)
+                .sorted()
+                .toArray();
 
         for (final int position : this.groupingSet) {
-            if (position < 0 || position >= this.values.size()) {
+            if (position < 0 || position >= this.values.length) {
                 throw new IllegalArgumentException(String.format(
-                        "Grouping-set position %d is out of range for %d dimensions.", position, this.values.size()));
+                        "Grouping-set position %d is out of range for %d dimensions.", position, this.values.length));
             }
         }
-        for (int position = 0; position < this.values.size(); position++) {
-            if (this.isRolledUp(position) && this.values.get(position) != null) {
+        for (int position = 0; position < this.values.length; position++) {
+            if (this.isRolledUp(position) && this.values[position] != null) {
                 throw new IllegalArgumentException(String.format(
-                        "Rolled-up dimension %d must be null but is %s.", position, this.values.get(position)));
+                        "Rolled-up dimension %d must be null but is %s.", position, this.values[position]));
             }
         }
     }
@@ -69,18 +83,18 @@ public final class GroupingKey implements Serializable {
      * @return the positions of the dimensions that are grouped on (unmodifiable)
      */
     public Set<Integer> getGroupingSet() {
-        return this.groupingSet;
+        return Collections.unmodifiableSet(Arrays.stream(this.groupingSet).boxed().collect(Collectors.toSet()));
     }
 
     /**
      * @return one value per dimension, {@code null} for rolled-up dimensions (unmodifiable)
      */
     public List<Object> getValues() {
-        return this.values;
+        return Collections.unmodifiableList(Arrays.asList(this.values));
     }
 
     public int getNumDimensions() {
-        return this.values.size();
+        return this.values.length;
     }
 
     /**
@@ -91,7 +105,7 @@ public final class GroupingKey implements Serializable {
      * @return whether the dimension is rolled up
      */
     public boolean isRolledUp(final int dimension) {
-        return !this.groupingSet.contains(dimension);
+        return Arrays.binarySearch(this.groupingSet, dimension) < 0;
     }
 
     @Override
@@ -99,16 +113,16 @@ public final class GroupingKey implements Serializable {
         if (this == o) return true;
         if (!(o instanceof GroupingKey)) return false;
         final GroupingKey that = (GroupingKey) o;
-        return this.groupingSet.equals(that.groupingSet) && this.values.equals(that.values);
+        return Arrays.equals(this.groupingSet, that.groupingSet) && Arrays.equals(this.values, that.values);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.groupingSet, this.values);
+        return 31 * Arrays.hashCode(this.groupingSet) + Arrays.hashCode(this.values);
     }
 
     @Override
     public String toString() {
-        return String.format("GroupingKey[%s, %s]", this.groupingSet, this.values);
+        return String.format("GroupingKey[%s, %s]", Arrays.toString(this.groupingSet), Arrays.toString(this.values));
     }
 }

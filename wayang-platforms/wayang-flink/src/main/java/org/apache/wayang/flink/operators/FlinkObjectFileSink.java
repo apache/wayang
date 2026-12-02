@@ -87,7 +87,8 @@ public class FlinkObjectFileSink<Type> extends ObjectFileSink<Type> implements F
         final DataSink<Type> tDataSink = input.<Type>provideDataSet()
                 .write(outputFormat, targetPath, FileSystem.WriteMode.OVERWRITE)
                 .setParallelism(flinkExecutor.fee.getParallelism());
-
+        // Flink only registers the sink, so we run the job to execute eagerly as modelled below.
+        FlinkExecutionOperator.executeRegisteredSinks(flinkExecutor, this);
 
         return ExecutionOperator.modelEagerExecution(inputs, outputs, operatorContext);
     }

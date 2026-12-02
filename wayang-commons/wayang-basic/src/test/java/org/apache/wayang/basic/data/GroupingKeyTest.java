@@ -20,6 +20,10 @@ package org.apache.wayang.basic.data;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -78,6 +82,25 @@ class GroupingKeyTest {
         final GroupingKey rolledUp = new GroupingKey(Set.of(0), Arrays.asList("EU", null));
 
         assertNotEquals(genuineNull, rolledUp);
+    }
+
+    @Test
+    void testSurvivesJavaSerialization() throws Exception {
+        final GroupingKey key = new GroupingKey(Set.of(0, 1, 3), Arrays.asList("EU", "apple", null, 2024));
+
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(key);
+        }
+        final GroupingKey copy;
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            copy = (GroupingKey) in.readObject();
+        }
+
+        assertEquals(key, copy);
+        assertEquals(key.hashCode(), copy.hashCode());
+        assertEquals(key.getGroupingSet(), copy.getGroupingSet());
+        assertEquals(key.getValues(), copy.getValues());
     }
 
     @Test

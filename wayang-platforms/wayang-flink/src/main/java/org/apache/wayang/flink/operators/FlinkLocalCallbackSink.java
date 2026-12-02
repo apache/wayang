@@ -81,6 +81,8 @@ public class FlinkLocalCallbackSink <Type extends Serializable> extends LocalCal
 
             } else {
                 inputDataSet.output(new PrintingOutputFormat<Type>());
+                // Flink only registers the sink, so we run the job to execute eagerly as modelled below.
+                FlinkExecutionOperator.executeRegisteredSinks(flinkExecutor, this);
             }
         } catch (Exception e) {
             e.printStackTrace();

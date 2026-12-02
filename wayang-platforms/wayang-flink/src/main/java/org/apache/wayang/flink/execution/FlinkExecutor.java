@@ -134,18 +134,11 @@ public class FlinkExecutor extends PushExecutorTemplate {
         // Collect any cardinality updates.
         this.registerMeasuredCardinalities(producedChannelInstances);
 
-        // Warn if requested eager execution did not take place.
-        if (isRequestEagerExecution ){
-            if( partialExecution == null) {
-                this.logger.info("{} was not executed eagerly as requested.", task);
-            }else {
-                try {
-                    //TODO validate the execute in different contexts
-                    this.fee.execute();
-                } catch (Exception e) {
-                    throw new WayangException(e);
-                }
-            }
+        // Warn if requested eager execution did not take place. Note that we must not run the Flink job here:
+        // operators that execute eagerly have already done so, e.g., via DataSet#collect() or, for sinks, via
+        // FlinkExecutionOperator#executeRegisteredSinks(), and Flink refuses to run a job without new data sinks.
+        if (isRequestEagerExecution && partialExecution == null) {
+            this.logger.info("{} was not executed eagerly as requested.", task);
         }
         return new Tuple<>(Arrays.asList(outputChannelInstances), partialExecution);
     }
