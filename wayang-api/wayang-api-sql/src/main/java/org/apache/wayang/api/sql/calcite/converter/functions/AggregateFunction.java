@@ -84,6 +84,10 @@ public class AggregateFunction
                         countDone = true;
                     }
                     break;
+                case GROUPING:
+                    // Set by AggregateGroupingSetsRollUp; identical for all records of a group.
+                    resValues[counter] = field1;
+                    break;
                 default:
                     throw new IllegalStateException("Unsupported operation: " + kind);
             }

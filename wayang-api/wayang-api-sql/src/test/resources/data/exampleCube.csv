@@ -1,0 +1,5 @@
+REGION:string,PRODUCT:string,AMOUNT:int
+EU;apple;10
+EU;pear;5
+US;apple;7
+US;apple;3

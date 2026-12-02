@@ -38,6 +38,8 @@ public class Mappings {
             new MapMapping(),
             new MapPartitionsMapping(),
             new ReduceByMapping(),
+            new CubeMapping(),
+            new RollupMapping(),
             new CollectionSourceMapping(),
             new LocalCallbackSinkMapping(),
             new GlobalReduceMapping(),
