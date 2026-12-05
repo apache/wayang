@@ -21,9 +21,11 @@ package org.apache.wayang.java.operators;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.apache.iceberg.DataFile;
 import org.apache.iceberg.FileFormat;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.Table;
@@ -105,11 +107,10 @@ public class JavaApacheIcebergSink extends ApacheIcebergSink
             JavaExecutor javaExecutor,
             OptimizationContext.OperatorContext operatorContext) {
 
+        assert inputs.length == 1;
+        assert outputs.length == 0;
+
         try {
-
-            assert inputs.length == 1;
-            assert outputs.length == 2;
-
             FileFormat outputFileFormat = getOutputFileFormat();
 
             JavaChannelInstance input = (JavaChannelInstance) inputs[0];
@@ -126,24 +127,27 @@ public class JavaApacheIcebergSink extends ApacheIcebergSink
                         }})
                     .map(r ->  wayangRecordToIcebergRecord((org.apache.wayang.basic.data.Record) r));
 
-            Table table = catalog.loadTable(tableIdentifier);
-            OutputFileFactory outputFileFactory = OutputFileFactory
-                    .builderFor(table, this.defaultPartitionId, this.defaultTaskId)
-                    .format(outputFileFormat)
-                    .build();
+            Iterator<org.apache.iceberg.data.Record> records = inputStream.iterator();
+            if (records.hasNext()) {
+                Table table = catalog.loadTable(tableIdentifier);
+                OutputFileFactory outputFileFactory = OutputFileFactory
+                        .builderFor(table, this.defaultPartitionId, this.defaultTaskId)
+                        .format(outputFileFormat)
+                        .build();
 
-            EncryptedOutputFile outputFile = outputFileFactory.newOutputFile();
+                EncryptedOutputFile outputFile = outputFileFactory.newOutputFile();
 
-            FileAppenderFactory<org.apache.iceberg.data.Record> appenderFactory = new org.apache.iceberg.data.GenericAppenderFactory(
-                    this.schema);
+                FileAppenderFactory<org.apache.iceberg.data.Record> appenderFactory = new org.apache.iceberg.data.GenericAppenderFactory(
+                        this.schema);
 
-            try (DataWriter<org.apache.iceberg.data.Record> writer = appenderFactory.newDataWriter(outputFile,
-                    outputFileFormat, /* Partition */null)) {
+                DataWriter<org.apache.iceberg.data.Record> writer = appenderFactory.newDataWriter(outputFile,
+                        outputFileFormat, /* Partition */null);
+                try (writer) {
+                    records.forEachRemaining(writer::write);
+                }
 
-                inputStream.forEach(dataQuanta -> {
-                    writer.write(dataQuanta);
-                });
-
+                DataFile dataFile = writer.toDataFile();
+                table.newAppend().appendFile(dataFile).commit();
             }
 
         } catch (Exception e) {
