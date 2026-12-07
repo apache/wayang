@@ -20,6 +20,7 @@ package org.apache.wayang.api.python.executor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.DataOutputStream;
@@ -29,6 +30,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -138,6 +140,56 @@ class PythonProcessCallerTest {
             assertThrows(SocketTimeoutException.class, () -> PythonProcessCaller.acceptWorker(serverSocket, SECRET, 500));
             assertClosedWithoutData(other);
         }
+    }
+
+    @Test
+    void slowConnectionCannotOutlastTheOverallTimeout() throws Exception {
+        try (ServerSocket serverSocket = newServerSocket(); Socket other = connect(serverSocket)) {
+            sendSlowly(other, 300);
+            final long start = System.nanoTime();
+            assertThrows(SocketTimeoutException.class, () -> PythonProcessCaller.acceptWorker(serverSocket, SECRET, 500));
+            final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            assertTrue(elapsedMillis < 1500, "acceptWorker took " + elapsedMillis + " ms with a 500 ms timeout");
+        }
+    }
+
+    @Test
+    void slowConnectionIsDroppedAfterTheSecretTimeout() throws Exception {
+        try (ServerSocket serverSocket = newServerSocket()) {
+            final long start = System.nanoTime();
+            final CompletableFuture<Socket> accepted = CompletableFuture.supplyAsync(() -> accept(serverSocket, 8000));
+            try (Socket other = connect(serverSocket)) {
+                sendSlowly(other, 300);
+                try (Socket worker = connect(serverSocket)) {
+                    sendFrame(worker, SECRET);
+                    try (Socket socket = accepted.get(8, TimeUnit.SECONDS)) {
+                        final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                        assertTrue(elapsedMillis < 3500, "the worker was accepted after " + elapsedMillis + " ms");
+                        assertConnected(socket, worker);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Sends a frame with a wrong secret of the right length one byte every {@code intervalMillis}, in the
+     * background, until the frame is sent or the socket is closed.
+     */
+    private static void sendSlowly(final Socket socket, final int intervalMillis) {
+        final byte[] wrong = "fedcba9876543210".getBytes(StandardCharsets.US_ASCII);
+        final byte[] frame = ByteBuffer.allocate(4 + wrong.length).putInt(wrong.length).put(wrong).array();
+        CompletableFuture.runAsync(() -> {
+            try {
+                for (final byte b : frame) {
+                    socket.getOutputStream().write(b);
+                    socket.getOutputStream().flush();
+                    Thread.sleep(intervalMillis);
+                }
+            } catch (final IOException | InterruptedException e) {
+                // The other side dropped the connection.
+            }
+        });
     }
 
     /** Runs the real worker.py through {@link PythonWorkerManager}, if python3 with numpy is available. */

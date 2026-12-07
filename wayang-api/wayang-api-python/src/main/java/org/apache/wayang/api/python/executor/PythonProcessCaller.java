@@ -18,7 +18,7 @@
 
 package org.apache.wayang.api.python.executor;
 
-import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -26,6 +26,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -135,10 +136,9 @@ public class PythonProcessCaller {
             }
             serverSocket.setSoTimeout((int) remaining);
             final Socket socket = serverSocket.accept();
+            final long secretDeadline = Math.min(deadline, System.currentTimeMillis() + SECRET_TIMEOUT_MILLIS);
             try {
-                socket.setSoTimeout((int) Math.max(1,
-                        Math.min(SECRET_TIMEOUT_MILLIS, deadline - System.currentTimeMillis())));
-                if (sentSecret(socket, secret)) {
+                if (sentSecret(socket, secret, secretDeadline)) {
                     socket.setSoTimeout(0);
                     return socket;
                 }
@@ -149,15 +149,37 @@ public class PythonProcessCaller {
         }
     }
 
-    private static boolean sentSecret(final Socket socket, final byte[] secret) throws IOException {
-        final DataInputStream in = new DataInputStream(socket.getInputStream());
-        final int length = in.readInt();
-        if (length != secret.length) {
+    private static boolean sentSecret(final Socket socket, final byte[] secret, final long deadline)
+            throws IOException {
+        final byte[] length = new byte[4];
+        readFully(socket, length, deadline);
+        if (ByteBuffer.wrap(length).getInt() != secret.length) {
             return false;
         }
-        final byte[] received = new byte[length];
-        in.readFully(received);
+        final byte[] received = new byte[secret.length];
+        readFully(socket, received, deadline);
         return MessageDigest.isEqual(received, secret);
+    }
+
+    /**
+     * Reads {@code buffer.length} bytes, or throws once {@code deadline} has passed. The socket timeout
+     * applies to each read, so it is set to the remaining time before every read.
+     */
+    private static void readFully(final Socket socket, final byte[] buffer, final long deadline) throws IOException {
+        final InputStream in = socket.getInputStream();
+        int offset = 0;
+        while (offset < buffer.length) {
+            final long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) {
+                throw new SocketTimeoutException("The connection did not send the secret in time.");
+            }
+            socket.setSoTimeout((int) remaining);
+            final int read = in.read(buffer, offset, buffer.length - offset);
+            if (read < 0) {
+                throw new EOFException();
+            }
+            offset += read;
+        }
     }
 
     private static Configuration createConfiguration() {
