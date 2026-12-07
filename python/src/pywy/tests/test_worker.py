@@ -21,7 +21,15 @@ import struct
 import pytest
 
 from pywy.execution.util import SpecialLengths
-from pywy.execution.worker import UTF8Deserializer, dump_stream
+from pywy.execution.worker import UTF8Deserializer, dump_stream, send_secret
+
+
+def test_send_secret():
+    stream = BytesIO()
+    send_secret(b"0123abcd", stream)
+
+    # Java reads a 4-byte big-endian length followed by the secret's bytes.
+    assert stream.getvalue() == struct.pack("!i", 8) + b"0123abcd"
 
 
 @pytest.mark.parametrize("values, expected", [

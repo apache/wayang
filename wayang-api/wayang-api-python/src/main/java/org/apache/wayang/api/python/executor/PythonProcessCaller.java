@@ -18,13 +18,20 @@
 
 package org.apache.wayang.api.python.executor;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Map;
 
 import org.apache.wayang.core.api.Configuration;
@@ -32,6 +39,14 @@ import org.apache.wayang.core.api.exception.WayangException;
 import org.apache.wayang.core.util.ReflectionUtils;
 
 public class PythonProcessCaller {
+
+    /** Environment variable that passes the worker its secret, see {@link #acceptWorker}. */
+    static final String SECRET_ENV = "PYTHON_WORKER_FACTORY_SECRET";
+
+    private static final int CONNECT_TIMEOUT_MILLIS = 10000;
+
+    /** The worker sends the secret right after connecting, so a connection that takes longer is dropped. */
+    private static final int SECRET_TIMEOUT_MILLIS = 2000;
 
     private final Process process;
     private final Socket socket;
@@ -51,6 +66,7 @@ public class PythonProcessCaller {
         addr[1] = 0;
         addr[2] = 0;
         addr[3] = 1;
+        final String secret = newSecret();
 
         try {
             /* TODO should NOT be assigned an specific port, set port as 0 (zero) */
@@ -61,6 +77,7 @@ public class PythonProcessCaller {
                             this.configuration.getStringProperty("wayang.api.python.worker")));
             final Map<String, String> workerEnv = pb.environment();
             workerEnv.put("PYTHON_WORKER_FACTORY_PORT", String.valueOf(this.serverSocket.getLocalPort()));
+            workerEnv.put(SECRET_ENV, secret);
             workerEnv.put("PYTHONPATH", this.configuration.getStringProperty("wayang.api.python.env.path"));
 
             // Redirect worker stdout and stderr
@@ -68,9 +85,6 @@ public class PythonProcessCaller {
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
             this.process = pb.start();
-
-            // Wait for it to connect to our socket
-            this.serverSocket.setSoTimeout(10000);
 
         } catch (final Exception e) {
             final String msg = String.format(
@@ -82,8 +96,10 @@ public class PythonProcessCaller {
         }
 
         try {
-            this.socket = this.serverSocket.accept();
-            this.serverSocket.setSoTimeout(0);
+            // Wait for the worker to connect to our socket. No other connection is needed after that.
+            this.socket = acceptWorker(this.serverSocket, secret.getBytes(StandardCharsets.US_ASCII),
+                    CONNECT_TIMEOUT_MILLIS);
+            this.serverSocket.close();
 
             if (socket.isConnected())
                 this.ready = true;
@@ -95,6 +111,74 @@ public class PythonProcessCaller {
                     this.configuration.getStringProperty("wayang.api.python.worker", "<unset>"),
                     this.configuration.getStringProperty("wayang.api.python.env.path", "<unset>"));
             throw new WayangException(msg, e);
+        }
+    }
+
+    private static String newSecret() {
+        final byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    /**
+     * Accepts connections until one sends {@code secret} as its first frame (length, then bytes), or until
+     * {@code timeoutMillis} runs out. Only the worker started by this caller gets the secret, in its
+     * environment.
+     */
+    static Socket acceptWorker(final ServerSocket serverSocket, final byte[] secret, final int timeoutMillis)
+            throws IOException {
+        final long deadline = System.currentTimeMillis() + timeoutMillis;
+        while (true) {
+            final long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) {
+                throw new SocketTimeoutException(
+                        "No Python worker sent the expected secret within " + timeoutMillis + " ms.");
+            }
+            serverSocket.setSoTimeout((int) remaining);
+            final Socket socket = serverSocket.accept();
+            final long secretDeadline = Math.min(deadline, System.currentTimeMillis() + SECRET_TIMEOUT_MILLIS);
+            try {
+                if (sentSecret(socket, secret, secretDeadline)) {
+                    socket.setSoTimeout(0);
+                    return socket;
+                }
+            } catch (final IOException e) {
+                // A connection that fails or stalls before sending the secret is dropped as well.
+            }
+            socket.close();
+        }
+    }
+
+    private static boolean sentSecret(final Socket socket, final byte[] secret, final long deadline)
+            throws IOException {
+        final byte[] length = new byte[4];
+        readFully(socket, length, deadline);
+        if (ByteBuffer.wrap(length).getInt() != secret.length) {
+            return false;
+        }
+        final byte[] received = new byte[secret.length];
+        readFully(socket, received, deadline);
+        return MessageDigest.isEqual(received, secret);
+    }
+
+    /**
+     * Reads {@code buffer.length} bytes, or throws once {@code deadline} has passed. The socket timeout
+     * applies to each read, so it is set to the remaining time before every read.
+     */
+    private static void readFully(final Socket socket, final byte[] buffer, final long deadline) throws IOException {
+        final InputStream in = socket.getInputStream();
+        int offset = 0;
+        while (offset < buffer.length) {
+            final long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) {
+                throw new SocketTimeoutException("The connection did not send the secret in time.");
+            }
+            socket.setSoTimeout((int) remaining);
+            final int read = in.read(buffer, offset, buffer.length - offset);
+            if (read < 0) {
+                throw new EOFException();
+            }
+            offset += read;
         }
     }
 

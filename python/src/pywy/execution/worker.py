@@ -108,6 +108,13 @@ def process(infile, outfile):
     dump_stream(iterator=out_iter, stream=outfile)
 
 
+def send_secret(secret, outfile):
+    """Sends the secret from PYTHON_WORKER_FACTORY_SECRET, which Java checks before sending anything."""
+    write_int(len(secret), outfile)
+    outfile.write(secret)
+    outfile.flush()
+
+
 def local_connect(port):
     sock = None
     errors = []
@@ -131,7 +138,9 @@ def local_connect(port):
 
 if __name__ == '__main__':
     java_port = int(os.environ["PYTHON_WORKER_FACTORY_PORT"])
+    secret = os.environ["PYTHON_WORKER_FACTORY_SECRET"].encode("ascii")
     sock_file, sock = local_connect(java_port)
+    send_secret(secret, sock_file)
     process(sock_file, sock_file)
     sock_file.flush()
     exit()
