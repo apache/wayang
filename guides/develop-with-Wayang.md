@@ -19,31 +19,34 @@
 This tutorial shows users how to import Wayang in their Java project using the maven.
 
 # Include the Wayang maven dependencies in your pom
+
+Replace `WAYANG_VERSION` with the [latest Maven Central release](https://central.sonatype.com/artifact/org.apache.wayang/wayang-core).
+
 ```shell
         <dependency>
             <groupId>org.apache.wayang</groupId>
             <artifactId>wayang-core</artifactId>
-            <version>1.1.1</version>
+            <version>WAYANG_VERSION</version>
         </dependency>
         <dependency>
             <groupId>org.apache.wayang</groupId>
             <artifactId>wayang-basic</artifactId>
-            <version>1.1.1</version>
+            <version>WAYANG_VERSION</version>
         </dependency>
         <dependency>
             <groupId>org.apache.wayang</groupId>
             <artifactId>wayang-java</artifactId>
-            <version>1.1.1</version>
+            <version>WAYANG_VERSION</version>
         </dependency>
         <dependency>
             <groupId>org.apache.wayang</groupId>
             <artifactId>wayang-spark</artifactId>
-            <version>1.1.1</version>
+            <version>WAYANG_VERSION</version>
         </dependency>
         <dependency>
             <groupId>org.apache.wayang</groupId>
             <artifactId>wayang-api-scala-java</artifactId>
-            <version>1.1.1</version>
+            <version>WAYANG_VERSION</version>
         </dependency>
 ```
 

@@ -75,11 +75,12 @@ For a quick guide on how to use Wayang in your Java/Scala project see [here](gui
 ## Installing Wayang
 
 You first have to build the binaries as shown [here](guides/tutorial.md).
-Once you have the binaries built, follow these steps to install Wayang:
+Once you have the binaries built, follow these steps to install Wayang
+(replace `WAYANG_VERSION` with the project version from the root `pom.xml`):
 
 ```shell
-tar -xvf wayang-1.1.1.tar.gz
-cd wayang-1.1.1
+tar -xvf wayang-WAYANG_VERSION.tar.gz
+cd wayang-WAYANG_VERSION
 ```
 
 In linux
@@ -113,12 +114,12 @@ bin/wayang-submit org.apache.wayang.apps.wordcount.Main java file://$(pwd)/READM
 
 ## Getting Started
 
-Wayang is available via Maven Central. To use it with Maven, include the following code snippet into your POM file:
+Wayang is available via Maven Central. To use it with Maven, include the following code snippet into your POM file. Replace `WAYANG_VERSION` with the [latest Maven Central release](https://central.sonatype.com/artifact/org.apache.wayang/wayang-core):
 ```xml
 <dependency>
   <groupId>org.apache.wayang</groupId>
   <artifactId>wayang-***</artifactId>
-  <version>1.1.1</version>
+  <version>WAYANG_VERSION</version>
 </dependency>
 ```
 Note the `***`: Wayang ships with multiple modules that can be included in your app, depending on how you want to use it:
