@@ -1,4 +1,17 @@
 ==============================================================
+Apache Wayang 1.2.0
+==============================================================
+This is a minor release of Apache Wayang. It adds spatial data processing,
+new execution platforms and JDBC/SQL table sinks, plus bug fixes.
+
+- Spatial plugin (wayang-spatial): spatial filter and join on Java, Spark and Postgres, plus a GeoJSON source
+- Semantic platform (wayang-semantic): semantic filters using a local LLM through Ollama
+- ML cost model integration (wayang-ml)
+- New platforms: DuckDB, BigQuery, Trino and Presto
+- JDBC/SQL: PostgreSQL/JDBC table sinks, Java Parquet sink, multi-condition joins
+- Bug fixes, and build updates (Maven 3.10 compatibility)
+
+==============================================================
 Apache Wayang 1.1.1
 ==============================================================
 This is a minor release of Apache Wayang. It is the first release as a top-level project.

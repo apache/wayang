@@ -28,7 +28,7 @@
 
     <groupId>org.apache.wayang</groupId>
     <artifactId>wayang</artifactId>
-    <version>1.1.2-SNAPSHOT</version>
+    <version>1.2.1-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Apache Wayang</name>
@@ -57,7 +57,7 @@
         <connection>scm:git:https://gitbox.apache.org/repos/asf/wayang.git</connection>
         <developerConnection>scm:git:https://gitbox.apache.org/repos/asf/wayang.git</developerConnection>
         <url>https://github.com/apache/wayang</url>
-      <tag>apache-wayang-1.1.1</tag>
+      <tag>apache-wayang-1.2.0</tag>
   </scm>
 
     <issueManagement>
@@ -91,7 +91,7 @@
         <maven.kotlin.skip>false</maven.kotlin.skip>
 
         <!-- Timestamp for the reproducible builds -->
-        <project.build.outputTimestamp>2026-02-10T16:43:08Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-08T01:03:21Z</project.build.outputTimestamp>
 
         <scala.version>2.12.21</scala.version>
         <scala.mayor.version>2.12</scala.mayor.version>
@@ -1423,7 +1423,7 @@
                     <!--<dryRun>true</dryRun>-->
                     <updateWorkingCopyVersions>true</updateWorkingCopyVersions>
                     <updateDependencies>true</updateDependencies>
-                    <scmReleaseCommitComment>@{prefix} prepare release 1.1.0</scmReleaseCommitComment>
+                    <scmReleaseCommitComment>@{prefix} prepare release @{releaseLabel}</scmReleaseCommitComment>
                     <tagNameFormat>apache-@{project.artifactId}-@{project.version}</tagNameFormat>
                 </configuration>
             </plugin>
