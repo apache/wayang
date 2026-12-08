@@ -166,16 +166,36 @@ public class JavaCSVFileSource<T> extends UnarySource<T> implements JavaExecutio
     private static Stream<String> streamLines(final String path) {
         final FileSystem fileSystem = FileSystems.getFileSystem(path).orElseThrow(
                 () -> new IllegalStateException(String.format("No file system found for %s", path)));
+        final BufferedReader reader;
         try {
-            final Iterator<String> lineIterator = createLineIterator(fileSystem, path);
+            reader = new BufferedReader(new InputStreamReader(fileSystem.open(path), "UTF-8"));
+        } catch (final IOException e) {
+            throw new WayangException(String.format("%s failed to read %s.", FileUtils.class, path), e);
+        }
+        return streamLines(path, reader);
+    }
+
+    /**
+     * Creates a {@link Stream} of the data lines read by {@code reader}, after validating the header line.
+     * The reader is closed at the end of the file, when the {@link Stream} is closed, or when this method throws.
+     *
+     * @param path   of the file, for error messages
+     * @param reader of the file
+     * @return the {@link Stream}
+     */
+    static Stream<String> streamLines(final String path, final BufferedReader reader) {
+        try {
+            final Iterator<String> lineIterator = createLineIterator(reader);
             if (!lineIterator.hasNext()) {
                 throw new IllegalStateException(String.format("CSV file '%s' is empty. Expected a header row (e.g., 'id:int,name:string').",path));
             }
             String headerLine = lineIterator.next(); // read and skip header line
             validateHeaderLine(path, headerLine);
-            return StreamSupport.stream(Spliterators.spliteratorUnknownSize(lineIterator, 0), false);
-        } catch (final IOException e) {
-            throw new WayangException(String.format("%s failed to read %s.", FileUtils.class, path), e);
+            return StreamSupport.stream(Spliterators.spliteratorUnknownSize(lineIterator, 0), false)
+                    .onClose(() -> IOUtils.closeQuietly(reader));
+        } catch (final RuntimeException e) {
+            IOUtils.closeQuietly(reader);
+            throw e;
         }
     }
 
@@ -216,12 +236,10 @@ public class JavaCSVFileSource<T> extends UnarySource<T> implements JavaExecutio
     }
 
     /**
-     * Creates an {@link Iterator} over the lines of a given {@code path} (that
-     * resides in the given {@code fileSystem}).
+     * Creates an {@link Iterator} over the lines of a given {@code reader}, which is
+     * closed when the iterator reaches the end.
      */
-    private static Iterator<String> createLineIterator(final FileSystem fileSystem, final String path)
-            throws IOException {
-        final BufferedReader reader = new BufferedReader(new InputStreamReader(fileSystem.open(path), "UTF-8"));
+    private static Iterator<String> createLineIterator(final BufferedReader reader) {
         return new Iterator<String>() {
 
             String next;

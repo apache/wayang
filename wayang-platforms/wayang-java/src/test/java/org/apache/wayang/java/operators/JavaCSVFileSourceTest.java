@@ -24,6 +24,9 @@ import org.apache.wayang.java.channels.JavaChannelInstance;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +36,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaCSVFileSourceTest extends JavaExecutionOperatorTestBase {
 
@@ -79,5 +83,36 @@ class JavaCSVFileSourceTest extends JavaExecutionOperatorTestBase {
     @Test
     void rejectsEmptyFiles() {
         assertThrows(IllegalStateException.class, () -> read("", List.of(CsvType.INTEGER), ';'));
+    }
+
+    @Test
+    void closesReaderWhenHeaderValidationFails() {
+        TrackingReader reader = new TrackingReader("id,name\n1;Alice\n");
+        assertThrows(IllegalStateException.class, () -> JavaCSVFileSource.streamLines("input.csv", reader));
+        assertTrue(reader.closed);
+    }
+
+    @Test
+    void closesReaderWhenStreamIsClosedEarly() {
+        TrackingReader reader = new TrackingReader("id:int\n1\n2\n3\n");
+        try (Stream<String> lines = JavaCSVFileSource.streamLines("input.csv", reader)) {
+            assertEquals("1", lines.findFirst().orElseThrow());
+        }
+        assertTrue(reader.closed);
+    }
+
+    /** Remembers whether it was closed. */
+    private static class TrackingReader extends BufferedReader {
+        boolean closed;
+
+        TrackingReader(String content) {
+            super(new StringReader(content));
+        }
+
+        @Override
+        public void close() throws IOException {
+            this.closed = true;
+            super.close();
+        }
     }
 }
