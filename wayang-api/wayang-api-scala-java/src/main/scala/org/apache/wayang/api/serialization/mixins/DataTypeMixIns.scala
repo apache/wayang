@@ -46,7 +46,8 @@ object DataTypeMixIns {
 
   abstract class RecordTypeMixIn {
     @JsonCreator
-    def this(@JsonProperty("fieldNames") fieldNames: Array[String]) = {
+    def this(@JsonProperty("fieldNames") fieldNames: Array[String],
+             @JsonProperty("fieldTypes") fieldTypes: Array[Class[_]]) = {
       this()
     }
   }

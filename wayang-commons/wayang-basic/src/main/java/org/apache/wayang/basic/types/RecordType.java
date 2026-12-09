@@ -35,17 +35,63 @@ public class RecordType extends BasicDataUnitType<Record> {
     private String[] fieldNames;
 
     /**
-     * Creates a new instance.
+     * Types of the fields in the described {@link Record}s, in the same order as {@link #fieldNames},
+     * or {@code null} if the types are not known.
+     */
+    private Class<?>[] fieldTypes;
+
+    /**
+     * Creates a new instance without field types.
      *
      * @param fieldNames names of fields in the described {@link Record}s in order of appearance
      */
     public RecordType(String... fieldNames) {
+        this(fieldNames, null);
+    }
+
+    /**
+     * Creates a new instance.
+     *
+     * @param fieldNames names of fields in the described {@link Record}s in order of appearance
+     * @param fieldTypes types of the fields in the same order as {@code fieldNames}, or {@code null} if unknown
+     */
+    public RecordType(String[] fieldNames, Class<?>[] fieldTypes) {
         super(Record.class);
+        if (fieldTypes != null && fieldNames.length != fieldTypes.length) {
+            throw new IllegalArgumentException(String.format(
+                    "Got %d field names but %d field types.", fieldNames.length, fieldTypes.length));
+        }
         this.fieldNames = fieldNames;
+        this.fieldTypes = fieldTypes;
     }
 
     public String[] getFieldNames() {
         return this.fieldNames;
+    }
+
+    /**
+     * @return the types of the fields in the same order as {@link #getFieldNames()}, or {@code null} if unknown
+     */
+    public Class<?>[] getFieldTypes() {
+        return this.fieldTypes;
+    }
+
+    /**
+     * @return whether the field types are known
+     */
+    public boolean hasFieldTypes() {
+        return this.fieldTypes != null;
+    }
+
+    /**
+     * Returns the type of a field.
+     *
+     * @param fieldName the name of the field
+     * @return the type of the field, or {@code null} if the field types are not known
+     */
+    public Class<?> getFieldType(String fieldName) {
+        int index = this.getIndex(fieldName);
+        return this.fieldTypes == null ? null : this.fieldTypes[index];
     }
 
     @Override
@@ -54,6 +100,10 @@ public class RecordType extends BasicDataUnitType<Record> {
         return this.equals(that);
     }
 
+    /**
+     * Two instances are equal if they have the same field names. The field types are not compared, so that
+     * a {@link RecordType} with field types still matches one without them.
+     */
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -70,7 +120,16 @@ public class RecordType extends BasicDataUnitType<Record> {
 
     @Override
     public String toString() {
-        return "RecordType" + Arrays.toString(fieldNames);
+        if (this.fieldTypes == null) {
+            return "RecordType" + Arrays.toString(fieldNames);
+        }
+        StringBuilder sb = new StringBuilder("RecordType[");
+        for (int i = 0; i < this.fieldNames.length; i++) {
+            if (i > 0) sb.append(", ");
+            Class<?> type = this.fieldTypes[i];
+            sb.append(this.fieldNames[i]).append(": ").append(type == null ? "?" : type.getSimpleName());
+        }
+        return sb.append(']').toString();
     }
 
     /**

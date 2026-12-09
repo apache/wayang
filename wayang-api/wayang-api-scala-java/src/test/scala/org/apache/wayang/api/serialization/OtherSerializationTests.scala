@@ -21,6 +21,7 @@ package org.apache.wayang.api.serialization
 
 import org.apache.wayang.api.{MultiContext, MultiContextPlanBuilder, PlanBuilder, createPlanBuilder, toCardinalityEstimator, toLoadEstimator}
 import org.apache.wayang.basic.operators.{MapOperator, TextFileSink}
+import org.apache.wayang.basic.types.RecordType
 import org.apache.wayang.core.api.{Configuration, WayangContext}
 import org.apache.wayang.core.optimizer.costs._
 import org.apache.wayang.core.plan.wayangplan.{Operator, WayangPlan}
@@ -35,6 +36,19 @@ import java.nio.file.{Files, Paths}
 
 
 class OtherSerializationTests extends SerializationTestBase {
+
+  @Test
+  def recordTypeSerializationTest(): Unit = {
+    val typed = new RecordType(Array("id", "name"), Array[Class[_]](classOf[java.lang.Long], classOf[String]))
+    val typedCopy = SerializationUtils.deserializeFromString[RecordType](SerializationUtils.serializeAsString(typed))
+    assertArrayEquals(typed.getFieldNames.asInstanceOf[Array[AnyRef]], typedCopy.getFieldNames.asInstanceOf[Array[AnyRef]])
+    assertArrayEquals(typed.getFieldTypes.asInstanceOf[Array[AnyRef]], typedCopy.getFieldTypes.asInstanceOf[Array[AnyRef]])
+
+    val untyped = new RecordType("a", "b")
+    val untypedCopy = SerializationUtils.deserializeFromString[RecordType](SerializationUtils.serializeAsString(untyped))
+    assertArrayEquals(untyped.getFieldNames.asInstanceOf[Array[AnyRef]], untypedCopy.getFieldNames.asInstanceOf[Array[AnyRef]])
+    assertFalse(untypedCopy.hasFieldTypes)
+  }
 
   @Test
   def multiContextSerializationTest(): Unit = {
