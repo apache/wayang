@@ -32,9 +32,10 @@ Installing this might require `python3.8-venv` to be installed on the
 system.
 
 After building the python package, execute the following steps to make
-it available for your system:
+it available for your system (the sdist is named after the version in
+`python/setup.cfg`, so the wildcard picks up whatever you just built):
 ```shell
-python3 -m pip install dist/pywy-1.0.0.tar.gz
+python3 -m pip install dist/pywy-*.tar.gz
 ```
 
 ## Executing python code
@@ -56,7 +57,7 @@ wayang.api.python.env.path = /usr/local/lib/python3.8/dist-packages
 The first configuration value needs to point to the location of your
 apache wayang repository so that it can find the python worker that
 executes UDFs (usually your current work directory +
-`python/src/pypy/execution/worker.py`)
+`python/src/pywy/execution/worker.py`)
 The second value is your command used for invoking python scripts.
 Usually either python3 or just python.
 The third value points to the directory in which python libraries are to
@@ -67,11 +68,12 @@ be found (usually where pip installs them).
 ./mvnw clean package -pl :wayang-assembly -Pdistribution
 ```
 
-- Starting the REST API as a background process
+- Starting the REST API as a background process (`WAYANG_VERSION` is the
+  project version from the root `pom.xml`)
 ```shell
 cd wayang-assembly/target/
-tar -xvf apache-wayang-assembly-1.0.0-dist.tar.gz
-cd wayang-1.0.0
+tar -xvf apache-wayang-assembly-WAYANG_VERSION-dist.tar.gz
+cd wayang-WAYANG_VERSION
 ./bin/wayang-submit org.apache.wayang.api.json.Main &
 ```
 
