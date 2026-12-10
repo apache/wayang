@@ -83,12 +83,14 @@ import org.apache.wayang.api.sql.calcite.utils.ModelParser;
 import org.apache.wayang.api.sql.context.SqlContext;
 import org.apache.wayang.basic.data.Record;
 import org.apache.wayang.basic.data.Tuple2;
+import org.apache.wayang.basic.operators.GlobalReduceOperator;
 import org.apache.wayang.core.api.Configuration;
 import org.apache.wayang.core.function.FunctionDescriptor.SerializablePredicate;
 import org.apache.wayang.core.mapping.PlanTransformation;
 import org.apache.wayang.core.plan.wayangplan.Operator;
 import org.apache.wayang.core.plan.wayangplan.PlanTraversal;
 import org.apache.wayang.core.plan.wayangplan.WayangPlan;
+import org.apache.wayang.core.platform.Platform;
 import org.apache.wayang.core.util.Tuple;
 import org.apache.wayang.java.Java;
 import org.apache.wayang.jdbc.execution.JdbcExecutor;
@@ -369,6 +371,54 @@ class SqlToWayangRelTest {
         final Record rec = result.stream().findFirst().orElseThrow(() -> new RuntimeException("No record found"));
         assertEquals(2, rec.size());
         assertEquals(3, rec.getInt(1));
+    }
+
+    @Test
+    void javaGlobalAggregatesOnSameColumn() throws Exception {
+        // Regression test for #921: several aggregates without GROUP BY threw ArrayIndexOutOfBoundsException
+        // when there were more aggregates than input columns. NAMEB is 1, 1, 2.
+        assertEquals(List.of(new Record(4, 2)),
+                this.executeGlobalAggregate("SELECT SUM(NAMEB), MAX(NAMEB) FROM fs.exampleInt", Java.platform()));
+        assertEquals(List.of(new Record(3, 4)),
+                this.executeGlobalAggregate("SELECT COUNT(*), SUM(NAMEB) FROM fs.exampleInt", Java.platform()));
+    }
+
+    @Test
+    void sparkGlobalAggregatesOnSameColumn() throws Exception {
+        // Regression test for #921, on Spark
+        assertEquals(List.of(new Record(4, 2)),
+                this.executeGlobalAggregate("SELECT SUM(NAMEB), MAX(NAMEB) FROM fs.exampleInt", Spark.platform()));
+        assertEquals(List.of(new Record(3, 4)),
+                this.executeGlobalAggregate("SELECT COUNT(*), SUM(NAMEB) FROM fs.exampleInt", Spark.platform()));
+    }
+
+    @Test
+    void globalAggregateSqlImplementationUsesAggregateArguments() throws Exception {
+        // Regression test for #921: the SQL implementation used for JDBC platforms took the i-th input
+        // column for the i-th aggregate instead of the aggregate's own argument
+        final SqlContext sqlContext = this.createSqlContext("/data/exampleInt.csv");
+        final WayangPlan wayangPlan = this.buildCollectorAndWayangPlan(sqlContext,
+                "SELECT MAX(NAMEC), SUM(NAMEB), COUNT(*) FROM fs.exampleInt").field1;
+
+        final GlobalReduceOperator<?> globalReduce = PlanTraversal.upstream().traverse(wayangPlan.getSinks())
+                .getTraversedNodes().stream()
+                .filter(GlobalReduceOperator.class::isInstance)
+                .map(GlobalReduceOperator.class::cast)
+                .findFirst().orElseThrow();
+        final String sql = globalReduce.getReduceDescriptor().getSqlImplementation();
+
+        assertTrue(sql.startsWith("MAX(NAMEC) AS "), "got: " + sql);
+        assertTrue(sql.contains(",SUM(NAMEB) AS "), "got: " + sql);
+        assertTrue(sql.contains(",COUNT(*) AS "), "got: " + sql);
+    }
+
+    private List<Record> executeGlobalAggregate(final String sql, final Platform platform) throws Exception {
+        final SqlContext sqlContext = this.createSqlContext("/data/exampleInt.csv");
+        final Tuple2<Collection<Record>, WayangPlan> t = this.buildCollectorAndWayangPlan(sqlContext, sql);
+        PlanTraversal.upstream().traverse(t.field1.getSinks()).getTraversedNodes()
+                .forEach(node -> node.addTargetPlatform(platform));
+        sqlContext.execute(t.field1);
+        return new ArrayList<>(t.field0);
     }
 
     @Test
