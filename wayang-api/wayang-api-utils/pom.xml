@@ -33,7 +33,7 @@
 
     <properties>
         <java-module-name>org.apache.wayang.api</java-module-name>
-        <tensorflow.version>1.0.0</tensorflow.version>
+        <tensorflow.version>1.1.0</tensorflow.version>
     </properties>
 
     <dependencyManagement>
