@@ -23,7 +23,6 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
@@ -50,7 +49,6 @@ import org.apache.wayang.core.platform.lineage.ExecutionLineageNode;
 import org.apache.wayang.jdbc.channels.SqlQueryChannel;
 import org.apache.wayang.jdbc.compiler.FunctionCompiler;
 import org.apache.wayang.jdbc.operators.JdbcExecutionOperator;
-import org.apache.wayang.jdbc.operators.JdbcFilterOperator;
 import org.apache.wayang.jdbc.operators.JdbcGlobalReduceOperator;
 import org.apache.wayang.jdbc.operators.JdbcJoinOperator;
 import org.apache.wayang.jdbc.operators.JdbcProjectionOperator;
@@ -79,6 +77,19 @@ public class JdbcExecutor extends ExecutorTemplate {
                 jdbcExecutor.functionCompiler,
                 configuration
         );
+        return createSqlString(jdbcExecutor, sourceName, filterTasks, projectionTask, globalReduceTask,
+                reduceByTask, sortTask, joinTasks, configuration);
+    }
+
+    /**
+     * Composes a single {@code SELECT} over {@code sourceName}, which is either a table or a parenthesized,
+     * aliased subquery produced by {@link SqlQueryBuilder}.
+     */
+    private static StringBuilder createSqlString(final JdbcExecutor jdbcExecutor, final String sourceName,
+            final Collection<JdbcExecutionOperator> filterTasks, final JdbcProjectionOperator projectionTask,
+            final JdbcGlobalReduceOperator globalReduceTask, final JdbcReduceByOperator reduceByTask,
+            final JdbcSortOperator sortTask, final Collection<JdbcExecutionOperator> joinTasks,
+            final Configuration configuration) {
         final Collection<String> conditions = filterTasks.stream()
                 .map(op -> op.createSqlClause(jdbcExecutor.connection, jdbcExecutor.functionCompiler, configuration))
                 .collect(Collectors.toList());
@@ -159,37 +170,11 @@ public class JdbcExecutor extends ExecutorTemplate {
         final JdbcSourceOperator sourceOp = (JdbcSourceOperator) startTask.getOperator();
         SqlQueryChannel.Instance tipChannelInstance = JdbcExecutor.instantiateOutboundChannel(startTask, context,
                 jdbcExecutor);
-        final Collection<JdbcExecutionOperator> filterTasks = new ArrayList<>(4);
-        JdbcProjectionOperator projectionTask = null;
-        JdbcGlobalReduceOperator globalReduceTask = null;
-        JdbcReduceByOperator reduceByTask = null;
-        JdbcSortOperator sortTask = null;
-        final Collection<JdbcExecutionOperator> joinTasks = new ArrayList<>();
-        final Set<ExecutionTask> allTasks = stage.getAllTasks();
-        assert allTasks.size() <= 3;
+        final SqlQueryBuilder queryBuilder = new SqlQueryBuilder(jdbcExecutor, sourceOp, context.getConfiguration());
         ExecutionTask nextTask = JdbcExecutor.findJdbcExecutionOperatorTaskInStage(startTask, stage);
         while (nextTask != null) {
-            // Evaluate the nextTask.
-            final ExecutionOperator operator = nextTask.getOperator();
-            if (operator instanceof FilterOperator || operator instanceof SpatialFilterOperator) {
-                filterTasks.add((JdbcExecutionOperator) operator);
-            } else if (operator instanceof JdbcProjectionOperator) {
-                assert projectionTask == null; // Allow one projection operator per stage for now.
-                projectionTask = (JdbcProjectionOperator) operator;
-            } else if (operator instanceof final JdbcGlobalReduceOperator globalReduce) {
-                assert globalReduceTask == null; // Allow one projection operator per stage for now.
-                globalReduceTask = globalReduce;
-            } else if (operator instanceof final JdbcReduceByOperator reduceBy) {
-                assert reduceByTask == null; // Allow one projection operator per stage for now.
-                reduceByTask = reduceBy;
-            } else if (operator instanceof final JdbcSortOperator sort) {
-                assert sortTask == null; // Allow one projection operator per stage for now.
-                sortTask = sort;
-            } else if (operator instanceof JoinOperator || (operator instanceof SpatialJoinOperator)) {
-                joinTasks.add((JdbcExecutionOperator) operator);
-            } else {
-                throw new WayangException(String.format("Unsupported JDBC execution task %s", nextTask.toString()));
-            }
+            // Evaluate the nextTask, in plan order.
+            queryBuilder.add(nextTask);
 
             // Move the tipChannelInstance.
             tipChannelInstance = JdbcExecutor.instantiateOutboundChannel(nextTask, context, tipChannelInstance,
@@ -200,10 +185,7 @@ public class JdbcExecutor extends ExecutorTemplate {
         }
 
         // Create the SQL query.
-        final StringBuilder query = createSqlString(jdbcExecutor, sourceOp, filterTasks, projectionTask,
-                globalReduceTask, reduceByTask, sortTask, joinTasks, context.getConfiguration());
-        
-        return new Tuple2<>(query.toString(), tipChannelInstance);
+        return new Tuple2<>(queryBuilder.build(), tipChannelInstance);
     }
 
     /**
@@ -287,41 +269,18 @@ public class JdbcExecutor extends ExecutorTemplate {
         // Extract operators from the stage
         final JdbcSourceOperator sourceOp = (JdbcSourceOperator) startTask.getOperator();
         final JdbcTableSinkOperator sinkOp = (JdbcTableSinkOperator) termTask.getOperator();
-        final Collection<JdbcExecutionOperator> filterTasks = new ArrayList<>(4);
-        JdbcProjectionOperator projectionTask = null;
-        JdbcGlobalReduceOperator globalReduceTask = null;
-        JdbcReduceByOperator reduceByTask = null;
-        JdbcSortOperator sortTask = null;
-        final Collection<JdbcExecutionOperator> joinTasks = new ArrayList<>();
+        final SqlQueryBuilder queryBuilder =
+                new SqlQueryBuilder(jdbcExecutor, sourceOp, optimizationContext.getConfiguration());
 
-        // Walk through intermediate operators, stopping at the sink
+        // Walk through intermediate operators in plan order, stopping at the sink
         ExecutionTask nextTask = JdbcExecutor.findJdbcExecutionOperatorTaskInStage(startTask, stage);
         while (nextTask != null && !(nextTask.getOperator() instanceof JdbcTableSinkOperator)) {
-            if (nextTask.getOperator() instanceof final JdbcFilterOperator filterOperator) {
-                filterTasks.add(filterOperator);
-            } else if (nextTask.getOperator() instanceof final JdbcProjectionOperator projectionOperator) {
-                assert projectionTask == null;
-                projectionTask = projectionOperator;
-            } else if (nextTask.getOperator() instanceof final JdbcGlobalReduceOperator globalReduceOperator) {
-                assert globalReduceTask == null;
-                globalReduceTask = globalReduceOperator;
-            } else if (nextTask.getOperator() instanceof final JdbcReduceByOperator reduceByOperator) {
-                assert reduceByTask == null;
-                reduceByTask = reduceByOperator;
-            } else if (nextTask.getOperator() instanceof final JdbcSortOperator sortOperator) {
-                assert sortTask == null;
-                sortTask = sortOperator;
-            } else if (nextTask.getOperator() instanceof final JdbcJoinOperator joinOperator) {
-                joinTasks.add(joinOperator);
-            } else {
-                throw new WayangException(String.format("Unsupported JDBC execution task %s", nextTask.toString()));
-            }
+            queryBuilder.add(nextTask);
             nextTask = JdbcExecutor.findJdbcExecutionOperatorTaskInStage(nextTask, stage);
         }
 
         // Compose the SELECT query
-        final String selectSql = createSqlString(jdbcExecutor, sourceOp, filterTasks, projectionTask,
-                globalReduceTask, reduceByTask, sortTask, joinTasks, optimizationContext.getConfiguration()).toString();
+        final String selectSql = queryBuilder.build();
 
         // Get the sink's SQL clause
         final String sinkClause = sinkOp.createSqlClause(jdbcExecutor.connection, jdbcExecutor.functionCompiler);
@@ -499,5 +458,86 @@ public class JdbcExecutor extends ExecutorTemplate {
     @Override
     public Platform getPlatform() {
         return this.platform;
+    }
+
+    /**
+     * Collects the operators of a JDBC stage in plan order and composes them into one SQL query.
+     * <p>
+     * A single {@code SELECT … WHERE … GROUP BY … ORDER BY} evaluates its clauses in a fixed order: filters before
+     * grouping. Whenever an operator must run on the result of an earlier aggregation (a filter, a projection or
+     * another aggregation), or a second projection follows a first one, the query built so far is wrapped as a
+     * subquery and the operator is applied in an outer query. Sorts and joins do not start a new query level.
+     */
+    private static final class SqlQueryBuilder {
+
+        private final JdbcExecutor jdbcExecutor;
+        private final Configuration configuration;
+        private String sourceName;
+        private int numSubqueries = 0;
+
+        private final Collection<JdbcExecutionOperator> filterTasks = new ArrayList<>(4);
+        private final Collection<JdbcExecutionOperator> joinTasks = new ArrayList<>();
+        private JdbcProjectionOperator projectionTask;
+        private JdbcGlobalReduceOperator globalReduceTask;
+        private JdbcReduceByOperator reduceByTask;
+        private JdbcSortOperator sortTask;
+
+        SqlQueryBuilder(final JdbcExecutor jdbcExecutor, final JdbcSourceOperator sourceOp,
+                        final Configuration configuration) {
+            this.jdbcExecutor = jdbcExecutor;
+            this.configuration = configuration;
+            this.sourceName = sourceOp.createSqlClause(
+                    jdbcExecutor.connection, jdbcExecutor.functionCompiler, configuration);
+        }
+
+        void add(final ExecutionTask task) {
+            final ExecutionOperator operator = task.getOperator();
+            if (operator instanceof FilterOperator || operator instanceof SpatialFilterOperator) {
+                if (this.hasAggregation()) this.wrapAsSubquery();
+                this.filterTasks.add((JdbcExecutionOperator) operator);
+            } else if (operator instanceof final JdbcProjectionOperator projection) {
+                if (this.hasAggregation() || this.projectionTask != null) this.wrapAsSubquery();
+                this.projectionTask = projection;
+            } else if (operator instanceof final JdbcGlobalReduceOperator globalReduce) {
+                if (this.hasAggregation()) this.wrapAsSubquery();
+                this.globalReduceTask = globalReduce;
+            } else if (operator instanceof final JdbcReduceByOperator reduceBy) {
+                if (this.hasAggregation()) this.wrapAsSubquery();
+                this.reduceByTask = reduceBy;
+            } else if (operator instanceof final JdbcSortOperator sort) {
+                // The last sort determines the output order.
+                this.sortTask = sort;
+            } else if (operator instanceof JoinOperator || operator instanceof SpatialJoinOperator) {
+                this.joinTasks.add((JdbcExecutionOperator) operator);
+            } else {
+                throw new WayangException(String.format("Unsupported JDBC execution task %s", task));
+            }
+        }
+
+        String build() {
+            return this.compose().toString();
+        }
+
+        private boolean hasAggregation() {
+            return this.reduceByTask != null || this.globalReduceTask != null;
+        }
+
+        private StringBuilder compose() {
+            return createSqlString(this.jdbcExecutor, this.sourceName, this.filterTasks, this.projectionTask,
+                    this.globalReduceTask, this.reduceByTask, this.sortTask, this.joinTasks, this.configuration);
+        }
+
+        private void wrapAsSubquery() {
+            // ORDER BY inside a subquery has no guaranteed effect, so a pending sort moves to the outer query.
+            final JdbcSortOperator pendingSort = this.sortTask;
+            this.sortTask = null;
+            this.sourceName = "(" + this.compose() + ") AS wayang_sq" + (++this.numSubqueries);
+            this.sortTask = pendingSort;
+            this.filterTasks.clear();
+            this.joinTasks.clear();
+            this.projectionTask = null;
+            this.globalReduceTask = null;
+            this.reduceByTask = null;
+        }
     }
 }
