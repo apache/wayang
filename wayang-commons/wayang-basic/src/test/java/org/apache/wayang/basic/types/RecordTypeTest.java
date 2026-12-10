@@ -22,8 +22,11 @@ import org.apache.wayang.basic.data.Record;
 import org.apache.wayang.core.types.DataSetType;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -54,5 +57,45 @@ class RecordTypeTest {
 
         assertEquals(rt1, rt2);
         assertEquals(rt1.hashCode(), rt2.hashCode());
+    }
+
+    @Test
+    void testWithoutFieldTypes() {
+        RecordType rt = new RecordType("a", "b");
+
+        assertFalse(rt.hasFieldTypes());
+        assertNull(rt.getFieldTypes());
+        assertNull(rt.getFieldType("a"));
+        assertEquals("RecordType[a, b]", rt.toString());
+    }
+
+    @Test
+    void testWithFieldTypes() {
+        RecordType rt = new RecordType(new String[]{"id", "name"}, new Class<?>[]{Long.class, String.class});
+
+        assertTrue(rt.hasFieldTypes());
+        assertArrayEquals(new String[]{"id", "name"}, rt.getFieldNames());
+        assertArrayEquals(new Class<?>[]{Long.class, String.class}, rt.getFieldTypes());
+        assertEquals(Long.class, rt.getFieldType("id"));
+        assertEquals(String.class, rt.getFieldType("name"));
+        assertEquals(1, rt.getIndex("name"));
+        assertEquals("RecordType[id: Long, name: String]", rt.toString());
+    }
+
+    @Test
+    void testFieldTypesMustMatchFieldNames() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new RecordType(new String[]{"a", "b"}, new Class<?>[]{Long.class}));
+    }
+
+    @Test
+    void testFieldTypesDoNotChangeEquality() {
+        RecordType untyped = new RecordType("id", "name");
+        RecordType typed = new RecordType(new String[]{"id", "name"}, new Class<?>[]{Long.class, String.class});
+
+        assertEquals(untyped, typed);
+        assertEquals(untyped.hashCode(), typed.hashCode());
+        assertTrue(DataSetType.createDefault(untyped).isSupertypeOf(DataSetType.createDefault(typed)));
+        assertTrue(DataSetType.createDefault(typed).isSupertypeOf(DataSetType.createDefault(untyped)));
     }
 }
