@@ -496,18 +496,29 @@ public class JdbcExecutor extends ExecutorTemplate {
                 if (this.hasAggregation()) this.wrapAsSubquery();
                 this.filterTasks.add((JdbcExecutionOperator) operator);
             } else if (operator instanceof final JdbcProjectionOperator projection) {
+                // A second projection could replace the first one, but wrapping keeps each step's column list as
+                // written, e.g. when the second projection refers to an alias defined by the first.
                 if (this.hasAggregation() || this.projectionTask != null) this.wrapAsSubquery();
                 this.projectionTask = projection;
             } else if (operator instanceof final JdbcGlobalReduceOperator globalReduce) {
                 if (this.hasAggregation()) this.wrapAsSubquery();
                 this.globalReduceTask = globalReduce;
+                // The order of the input rows does not affect an aggregation's result.
+                this.sortTask = null;
             } else if (operator instanceof final JdbcReduceByOperator reduceBy) {
                 if (this.hasAggregation()) this.wrapAsSubquery();
                 this.reduceByTask = reduceBy;
+                // The order of the input rows does not affect an aggregation's result.
+                this.sortTask = null;
             } else if (operator instanceof final JdbcSortOperator sort) {
                 // The last sort determines the output order.
                 this.sortTask = sort;
             } else if (operator instanceof JoinOperator || operator instanceof SpatialJoinOperator) {
+                if (this.hasAggregation() || this.numSubqueries > 0) {
+                    // Join clauses refer to the joined tables by name, which are not visible outside a subquery.
+                    throw new WayangException(String.format(
+                            "A join after an aggregation is not supported in a single JDBC stage: %s", task));
+                }
                 this.joinTasks.add((JdbcExecutionOperator) operator);
             } else {
                 throw new WayangException(String.format("Unsupported JDBC execution task %s", task));
@@ -515,24 +526,25 @@ public class JdbcExecutor extends ExecutorTemplate {
         }
 
         String build() {
-            return this.compose().toString();
+            return this.compose(this.sortTask).toString();
         }
 
         private boolean hasAggregation() {
             return this.reduceByTask != null || this.globalReduceTask != null;
         }
 
-        private StringBuilder compose() {
+        private StringBuilder compose(final JdbcSortOperator sort) {
             return createSqlString(this.jdbcExecutor, this.sourceName, this.filterTasks, this.projectionTask,
-                    this.globalReduceTask, this.reduceByTask, this.sortTask, this.joinTasks, this.configuration);
+                    this.globalReduceTask, this.reduceByTask, sort, this.joinTasks, this.configuration);
         }
 
+        /**
+         * Turns the query built so far into a subquery that the following operators read from. A pending sort is
+         * kept for the outer query, because ORDER BY inside a subquery has no guaranteed effect. Operators after
+         * the subquery must refer to an aggregate by its alias.
+         */
         private void wrapAsSubquery() {
-            // ORDER BY inside a subquery has no guaranteed effect, so a pending sort moves to the outer query.
-            final JdbcSortOperator pendingSort = this.sortTask;
-            this.sortTask = null;
-            this.sourceName = "(" + this.compose() + ") AS wayang_sq" + (++this.numSubqueries);
-            this.sortTask = pendingSort;
+            this.sourceName = "(" + this.compose(null) + ") AS wayang_sq" + (++this.numSubqueries);
             this.filterTasks.clear();
             this.joinTasks.clear();
             this.projectionTask = null;
