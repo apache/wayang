@@ -38,7 +38,7 @@ public class RecordType extends BasicDataUnitType<Record> {
      * Types of the fields in the described {@link Record}s, in the same order as {@link #fieldNames},
      * or {@code null} if the types are not known.
      */
-    private Class<?>[] fieldTypes;
+    private FieldType[] fieldTypes;
 
     /**
      * Creates a new instance without field types.
@@ -55,7 +55,7 @@ public class RecordType extends BasicDataUnitType<Record> {
      * @param fieldNames names of fields in the described {@link Record}s in order of appearance
      * @param fieldTypes types of the fields in the same order as {@code fieldNames}, or {@code null} if unknown
      */
-    public RecordType(String[] fieldNames, Class<?>[] fieldTypes) {
+    public RecordType(String[] fieldNames, FieldType[] fieldTypes) {
         super(Record.class);
         if (fieldTypes != null && fieldNames.length != fieldTypes.length) {
             throw new IllegalArgumentException(String.format(
@@ -72,7 +72,7 @@ public class RecordType extends BasicDataUnitType<Record> {
     /**
      * @return the types of the fields in the same order as {@link #getFieldNames()}, or {@code null} if unknown
      */
-    public Class<?>[] getFieldTypes() {
+    public FieldType[] getFieldTypes() {
         return this.fieldTypes;
     }
 
@@ -89,7 +89,7 @@ public class RecordType extends BasicDataUnitType<Record> {
      * @param fieldName the name of the field
      * @return the type of the field, or {@code null} if the field types are not known
      */
-    public Class<?> getFieldType(String fieldName) {
+    public FieldType getFieldType(String fieldName) {
         int index = this.getIndex(fieldName);
         return this.fieldTypes == null ? null : this.fieldTypes[index];
     }
@@ -126,8 +126,8 @@ public class RecordType extends BasicDataUnitType<Record> {
         StringBuilder sb = new StringBuilder("RecordType[");
         for (int i = 0; i < this.fieldNames.length; i++) {
             if (i > 0) sb.append(", ");
-            Class<?> type = this.fieldTypes[i];
-            sb.append(this.fieldNames[i]).append(": ").append(type == null ? "?" : type.getSimpleName());
+            FieldType type = this.fieldTypes[i];
+            sb.append(this.fieldNames[i]).append(": ").append(type == null ? "?" : type);
         }
         return sb.append(']').toString();
     }

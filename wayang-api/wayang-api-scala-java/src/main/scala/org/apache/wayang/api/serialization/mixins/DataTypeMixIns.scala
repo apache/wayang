@@ -19,7 +19,7 @@
 package org.apache.wayang.api.serialization.mixins
 
 import com.fasterxml.jackson.annotation.{JsonCreator, JsonProperty, JsonSubTypes, JsonTypeInfo}
-import org.apache.wayang.basic.types.RecordType
+import org.apache.wayang.basic.types.{FieldType, RecordType}
 import org.apache.wayang.core.types.{BasicDataUnitType, DataUnitGroupType, DataUnitType}
 
 object DataTypeMixIns {
@@ -47,7 +47,20 @@ object DataTypeMixIns {
   abstract class RecordTypeMixIn {
     @JsonCreator
     def this(@JsonProperty("fieldNames") fieldNames: Array[String],
-             @JsonProperty("fieldTypes") fieldTypes: Array[Class[_]]) = {
+             @JsonProperty("fieldTypes") fieldTypes: Array[FieldType]) = {
+      this()
+    }
+  }
+
+  abstract class FieldTypeMixIn {
+    @JsonCreator
+    def this(@JsonProperty("javaClass") javaClass: Class[_],
+             @JsonProperty("nullable") nullable: Boolean,
+             @JsonProperty("precision") precision: Integer,
+             @JsonProperty("scale") scale: Integer,
+             @JsonProperty("timeUnit") timeUnit: java.util.concurrent.TimeUnit,
+             @JsonProperty("timeZone") timeZone: String,
+             @JsonProperty("elementType") elementType: FieldType) = {
       this()
     }
   }

@@ -71,13 +71,13 @@ class RecordTypeTest {
 
     @Test
     void testWithFieldTypes() {
-        RecordType rt = new RecordType(new String[]{"id", "name"}, new Class<?>[]{Long.class, String.class});
+        RecordType rt = new RecordType(new String[]{"id", "name"}, new FieldType[]{FieldType.of(Long.class), FieldType.of(String.class)});
 
         assertTrue(rt.hasFieldTypes());
         assertArrayEquals(new String[]{"id", "name"}, rt.getFieldNames());
-        assertArrayEquals(new Class<?>[]{Long.class, String.class}, rt.getFieldTypes());
-        assertEquals(Long.class, rt.getFieldType("id"));
-        assertEquals(String.class, rt.getFieldType("name"));
+        assertArrayEquals(new FieldType[]{FieldType.of(Long.class), FieldType.of(String.class)}, rt.getFieldTypes());
+        assertEquals(FieldType.of(Long.class), rt.getFieldType("id"));
+        assertEquals(FieldType.of(String.class), rt.getFieldType("name"));
         assertEquals(1, rt.getIndex("name"));
         assertEquals("RecordType[id: Long, name: String]", rt.toString());
     }
@@ -85,13 +85,13 @@ class RecordTypeTest {
     @Test
     void testFieldTypesMustMatchFieldNames() {
         assertThrows(IllegalArgumentException.class,
-                () -> new RecordType(new String[]{"a", "b"}, new Class<?>[]{Long.class}));
+                () -> new RecordType(new String[]{"a", "b"}, new FieldType[]{FieldType.of(Long.class)}));
     }
 
     @Test
     void testFieldTypesDoNotChangeEquality() {
         RecordType untyped = new RecordType("id", "name");
-        RecordType typed = new RecordType(new String[]{"id", "name"}, new Class<?>[]{Long.class, String.class});
+        RecordType typed = new RecordType(new String[]{"id", "name"}, new FieldType[]{FieldType.of(Long.class), FieldType.of(String.class)});
 
         assertEquals(untyped, typed);
         assertEquals(untyped.hashCode(), typed.hashCode());
