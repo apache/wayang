@@ -35,7 +35,7 @@ import org.apache.wayang.api.serialization.mixins.SlotMixIns._
 import org.apache.wayang.api.{MultiContext, MultiContextPlanBuilder}
 import org.apache.wayang.basic.function.ProjectionDescriptor
 import org.apache.wayang.basic.operators._
-import org.apache.wayang.basic.types.RecordType
+import org.apache.wayang.basic.types.{FieldType, RecordType}
 import org.apache.wayang.core.api.configuration._
 import org.apache.wayang.core.api.{Configuration, Job, WayangContext}
 import org.apache.wayang.core.function.FunctionDescriptor._
@@ -124,6 +124,7 @@ object SerializationUtils {
       .addMixIn(classOf[MapPartitionsDescriptor[_, _]], classOf[MapPartitionsDescriptorMixIn[_, _]])
       .addMixIn(classOf[BasicDataUnitType[_]], classOf[BasicDataUnitTypeMixIn[_]])
       .addMixIn(classOf[RecordType], classOf[RecordTypeMixIn])
+      .addMixIn(classOf[FieldType], classOf[FieldTypeMixIn])
       .addMixIn(classOf[DataUnitGroupType[_]], classOf[DataUnitGroupTypeMixIn[_]])
       .addMixIn(classOf[ProbabilisticDoubleInterval], classOf[ProbabilisticDoubleIntervalMixIn])
       .addMixIn(classOf[LoadProfileEstimator], classOf[LoadProfileEstimatorMixIn])
