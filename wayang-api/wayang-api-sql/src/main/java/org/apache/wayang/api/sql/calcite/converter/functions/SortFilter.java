@@ -22,15 +22,15 @@ import org.apache.wayang.basic.data.Record;
 import org.apache.wayang.core.function.FunctionDescriptor;
 
 public class SortFilter implements FunctionDescriptor.SerializablePredicate<Record> {
-    final int offset;
-    final int fetch;
-    int increment;
+    private final long offset;
+    private final long fetch;
+    private long increment;
 
     /**
      * The filter for a calcite/sql sort operator
      * usually triggered by "LIMIT x", "OFFSET x", "FETCH x" statements
-     * @param offset amount of records ignored before accepting
      * @param fetch amount of records accepted
+     * @param offset amount of records ignored before accepting
      */
     public SortFilter(final int fetch, final int offset) {
         this.fetch = fetch;
@@ -40,8 +40,6 @@ public class SortFilter implements FunctionDescriptor.SerializablePredicate<Reco
     @Override
     public boolean test(final Record record) {
         increment++;
-        final boolean test = increment >= offset && increment <= fetch;
-        
-        return test;
+        return increment > offset && increment <= offset + fetch;
     }
 }

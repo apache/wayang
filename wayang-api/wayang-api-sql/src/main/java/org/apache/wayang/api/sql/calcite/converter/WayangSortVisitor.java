@@ -22,7 +22,6 @@ import java.util.stream.Collectors;
 
 import org.apache.calcite.rel.RelCollation;
 import org.apache.calcite.rel.RelFieldCollation.Direction;
-import org.apache.calcite.rex.RexInputRef;
 import org.apache.calcite.rex.RexLiteral;
 
 import org.apache.wayang.api.sql.calcite.converter.functions.SortFilter;
@@ -47,13 +46,8 @@ public class WayangSortVisitor extends WayangRelNodeVisitor<WayangSort> {
 
         final Operator childOp = wayangRelConverter.convert(wayangRelNode.getInput());
 
-        // TODO: implement fetch & offset for java
         final RexLiteral fetch = (RexLiteral) wayangRelNode.fetch;
-        final RexInputRef offset =  (RexInputRef) wayangRelNode.offset;
-
-        // if (fetch != null || offset != null) throw new
-        // UnsupportedOperationException("Offset and fetch currently not supported,
-        // these appear via LIMIT statements in SQL");
+        final RexLiteral offset = (RexLiteral) wayangRelNode.offset;
 
         final RelCollation collation = wayangRelNode.getCollation();
 
