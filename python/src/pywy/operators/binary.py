@@ -55,9 +55,9 @@ class JoinOperator(BinaryToUnaryOperator):
         input_type: GenericTco,
     ):
         super().__init__("Join", input_type, (input_type, input_type))
-        self.this_key_function = lambda g: this_key_function(ast.literal_eval(next(g)))
+        self.this_key_function = lambda g: (this_key_function(ast.literal_eval(x)) for x in g)
         self.that = that
-        self.that_key_function = lambda g: that_key_function(ast.literal_eval(next(g)))
+        self.that_key_function = lambda g: (that_key_function(ast.literal_eval(x)) for x in g)
         self.json_name = "join"
 
 
