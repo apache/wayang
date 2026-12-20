@@ -22,7 +22,10 @@ import org.apache.wayang.basic.data.Record;
 import org.apache.wayang.core.platform.ChannelInstance;
 import org.apache.wayang.java.channels.StreamChannel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
@@ -71,6 +74,37 @@ class JavaParquetSourceTest extends JavaExecutionOperatorTestBase {
             assertEquals("alice", result.get(0).getString(0));
             assertEquals("bob", result.get(1).getString(0));
             assertEquals("carol", result.get(2).getString(0));
+    }
+
+    @Test
+    void testReadFromEncodedUrl(@TempDir Path tempDir) throws IOException {
+        Path parquetFile = copySampleToFolderWithSpace(tempDir);
+
+        // toUri() encodes the space in the folder name as %20.
+        assertReadsAllRows(parquetFile.toUri().toString());
+    }
+
+    @Test
+    void testReadFromUnencodedPaths(@TempDir Path tempDir) throws IOException {
+        Path parquetFile = copySampleToFolderWithSpace(tempDir);
+
+        assertReadsAllRows(parquetFile.toString());
+        assertReadsAllRows("file:" + parquetFile);
+    }
+
+    private static Path copySampleToFolderWithSpace(Path tempDir) throws IOException {
+        Path folder = Files.createDirectory(tempDir.resolve("my folder"));
+        return Files.copy(Paths.get("src/test/resources/data.parquet"), folder.resolve("data.parquet"));
+    }
+
+    private void assertReadsAllRows(String inputUrl) {
+        JavaParquetSource source = new JavaParquetSource(inputUrl, null);
+
+        ChannelInstance[] inputs = new ChannelInstance[0];
+        ChannelInstance[] outputs = new ChannelInstance[]{createStreamChannelInstance()};
+        evaluate(source, inputs, outputs);
+
+        assertEquals(3, ((StreamChannel.Instance) outputs[0]).<Record>provideStream().count());
     }
 
     /* The following lines were used to create the sample Parquet file.
