@@ -105,7 +105,11 @@ public class WayangAggregateVisitor extends WayangRelNodeVisitor<WayangAggregate
             final String[] reductionStatements = new String[reductionFunctions.size()];
 
             for (int i = 0; i < reductionStatements.length; i++) {
-                reductionStatements[i] = reductionFunctions.get(i) + "(" + fields.get(i) + ") AS " + aliases.get(i);
+                // use the aggregate's own arguments: several aggregates can share a column, and COUNT(*) has none
+                final List<Integer> argList = aggregateCalls.get(i).getArgList();
+                final String arguments = argList.isEmpty() ? "*"
+                        : argList.stream().map(fields::get).collect(Collectors.joining(", "));
+                reductionStatements[i] = reductionFunctions.get(i) + "(" + arguments + ") AS " + aliases.get(i);
             }
 
             aggregateOperator = new GlobalReduceOperator<>(
