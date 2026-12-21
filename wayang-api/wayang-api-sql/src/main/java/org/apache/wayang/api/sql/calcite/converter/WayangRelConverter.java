@@ -66,6 +66,10 @@ public class WayangRelConverter {
             return new WayangJoinVisitor(this).visit((WayangJoin) node);
         } else if (node instanceof WayangAggregate) {
             return new WayangAggregateVisitor(this).visit((WayangAggregate) node);
+        } else if (node instanceof WayangUnion) {
+            return new WayangUnionVisitor(this).visit((WayangUnion) node);
+        } else if (node instanceof WayangIntersect) {
+            return new WayangIntersectVisitor(this).visit((WayangIntersect) node);
         }
         throw new IllegalStateException("Operator translation not supported yet");
     }
