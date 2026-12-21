@@ -95,15 +95,15 @@ public class JavaParquetSource extends ParquetSource implements JavaExecutionOpe
             model.addLogicalTypeConversion(new TimeConversions.TimeMicrosConversion());
             model.addLogicalTypeConversion(new TimeConversions.TimeMillisConversion());
 
-            ParquetReader<GenericRecord> reader = AvroParquetReader.<GenericRecord>builder(file)
-                    .withDataModel(model)
-                    .build();
-
             List<Record> records = new ArrayList<>();
-            GenericRecord record;
 
-            while ((record = reader.read()) != null) {
-                records.add(convertGenericRecordToRecord(record));
+            try (ParquetReader<GenericRecord> reader = AvroParquetReader.<GenericRecord>builder(file)
+                    .withDataModel(model)
+                    .build()) {
+                GenericRecord record;
+                while ((record = reader.read()) != null) {
+                    records.add(convertGenericRecordToRecord(record));
+                }
             }
 
             ((StreamChannel.Instance) outputs[0]).accept(records);
