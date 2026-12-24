@@ -89,6 +89,7 @@ import org.apache.wayang.core.mapping.PlanTransformation;
 import org.apache.wayang.core.plan.wayangplan.Operator;
 import org.apache.wayang.core.plan.wayangplan.PlanTraversal;
 import org.apache.wayang.core.plan.wayangplan.WayangPlan;
+import org.apache.wayang.core.platform.Platform;
 import org.apache.wayang.core.util.Tuple;
 import org.apache.wayang.java.Java;
 import org.apache.wayang.jdbc.execution.JdbcExecutor;
@@ -663,6 +664,47 @@ class SqlToWayangRelTest {
         sqlContext.execute(wayangPlan);
 
         assertTrue(result.stream().anyMatch(rec -> rec.equals(new Record("test1", "test1", "test2"))));
+    }
+
+    // exampleSarg.csv has col1 = 1..5 and col2 = a..e. FILTER_INTO_JOIN simplifies these conditions into
+    // SEARCH($0, Sarg[...]), and a row must lie in one of the Sarg's ranges, not just between its outer endpoints.
+    @Test
+    void javaFilterSearchChecksEachRange() throws Exception {
+        // Sarg[1, 5]
+        assertSearchKeeps(Java.platform(), "a.col1 IN (1, 5)", "a", "e");
+        // Sarg[1, 2, 4, 5]
+        assertSearchKeeps(Java.platform(), "a.col1 IN (1, 2, 4, 5)", "a", "b", "d", "e");
+        // Sarg[(-inf..1), (1..5), (5..+inf)]
+        assertSearchKeeps(Java.platform(), "a.col1 NOT IN (1, 5)", "b", "c", "d");
+        // Sarg[[2..4]]
+        assertSearchKeeps(Java.platform(), "a.col1 BETWEEN 2 AND 4", "b", "c", "d");
+        // Sarg[(-inf..2), (4..+inf)]
+        assertSearchKeeps(Java.platform(), "a.col1 NOT BETWEEN 2 AND 4", "a", "e");
+        // Sarg[(-inf..1], [3..+inf)]
+        assertSearchKeeps(Java.platform(), "a.col1 <= 1 OR a.col1 >= 3", "a", "c", "d", "e");
+        // Sarg['a', 'c']
+        assertSearchKeeps(Java.platform(), "a.col2 IN ('a', 'c')", "a", "c");
+    }
+
+    @Test
+    void sparkFilterSearchChecksEachRange() throws Exception {
+        assertSearchKeeps(Spark.platform(), "a.col1 IN (1, 5)", "a", "e");
+        assertSearchKeeps(Spark.platform(), "a.col1 NOT IN (1, 5)", "b", "c", "d");
+        assertSearchKeeps(Spark.platform(), "a.col1 <= 1 OR a.col1 >= 3", "a", "c", "d", "e");
+    }
+
+    private void assertSearchKeeps(final Platform platform, final String condition, final String... expected)
+            throws Exception {
+        final SqlContext sqlContext = this.createSqlContext("/data/exampleSarg.csv");
+        final Tuple2<Collection<Record>, WayangPlan> t = this.buildCollectorAndWayangPlan(sqlContext,
+                "SELECT a.col2 FROM fs.exampleSarg AS a JOIN fs.exampleSarg AS b ON a.col2 = b.col2 WHERE "
+                        + condition);
+        PlanTraversal.upstream().traverse(t.field1.getSinks()).getTraversedNodes()
+                .forEach(node -> node.addTargetPlatform(platform));
+        sqlContext.execute(t.field1);
+
+        final List<String> result = t.field0.stream().map(rec -> rec.getString(0)).sorted().toList();
+        assertEquals(List.of(expected), result, condition);
     }
 
     @Test
