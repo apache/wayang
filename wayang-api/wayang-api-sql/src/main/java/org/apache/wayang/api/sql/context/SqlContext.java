@@ -157,7 +157,9 @@ public class SqlContext extends WayangContext {
                 WayangRules.WAYANG_FILTER_RULE,
                 WayangRules.WAYANG_JOIN_RULE,
                 WayangRules.WAYANG_AGGREGATE_RULE,
-                WayangRules.WAYANG_SORT_RULE);
+                WayangRules.WAYANG_SORT_RULE,
+                WayangRules.WAYANG_UNION_RULE,
+                WayangRules.WAYANG_INTERSECT_RULE);
 
         final RelNode wayangRel = optimizer.optimize(
                 relNode,
@@ -205,7 +207,9 @@ public class SqlContext extends WayangContext {
                 WayangRules.WAYANG_FILTER_RULE,
                 WayangRules.WAYANG_JOIN_RULE,
                 WayangRules.WAYANG_AGGREGATE_RULE,
-                WayangRules.WAYANG_SORT_RULE);
+                WayangRules.WAYANG_SORT_RULE,
+                WayangRules.WAYANG_UNION_RULE,
+                WayangRules.WAYANG_INTERSECT_RULE);
 
         final RelNode wayangRel = optimizer.optimize(
                 relNode,

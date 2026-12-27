@@ -31,4 +31,6 @@ public final class WayangRules {
             WayangTableScanRule.ENUMERABLE_CONFIG);
     public static final RelOptRule WAYANG_AGGREGATE_RULE = new WayangAggregateRule(WayangAggregateRule.DEFAULT_CONFIG);
     public static final RelOptRule WAYANG_SORT_RULE = new WayangSortRule(WayangSortRule.DEFAULT_CONFIG);
+    public static final RelOptRule WAYANG_UNION_RULE = new WayangUnionRule(WayangUnionRule.DEFAULT_CONFIG);
+    public static final RelOptRule WAYANG_INTERSECT_RULE = new WayangIntersectRule(WayangIntersectRule.DEFAULT_CONFIG);
 }
