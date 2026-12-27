@@ -19,15 +19,23 @@
 package org.apache.wayang.java.operators;
 
 import org.apache.wayang.basic.data.Record;
+import org.apache.wayang.core.api.exception.WayangException;
 import org.apache.wayang.core.platform.ChannelInstance;
 import org.apache.wayang.java.channels.StreamChannel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Test suite for {@link JavaParquetSource}.
@@ -71,6 +79,53 @@ class JavaParquetSourceTest extends JavaExecutionOperatorTestBase {
             assertEquals("alice", result.get(0).getString(0));
             assertEquals("bob", result.get(1).getString(0));
             assertEquals("carol", result.get(2).getString(0));
+    }
+
+    @Test
+    void testClosesFileAfterReading() {
+        Path parquetFile = Paths.get("src/test/resources/data.parquet").toAbsolutePath();
+        int openFilesBefore = CountingLocalFileSystem.getOpenFiles();
+
+        List<Record> result = readAll(toCountingUrl(parquetFile));
+
+        assertEquals(3, result.size());
+        assertEquals(openFilesBefore, CountingLocalFileSystem.getOpenFiles());
+    }
+
+    @Test
+    void testClosesFileWhenReadingFails(@TempDir Path tempDir) throws IOException {
+        Path brokenFile = createFileWithBrokenData(tempDir);
+        int openFilesBefore = CountingLocalFileSystem.getOpenFiles();
+
+        assertThrows(WayangException.class, () -> readAll(toCountingUrl(brokenFile)));
+
+        assertEquals(openFilesBefore, CountingLocalFileSystem.getOpenFiles());
+    }
+
+    private List<Record> readAll(String url) {
+        JavaParquetSource source = new JavaParquetSource(url, null);
+        ChannelInstance[] inputs = new ChannelInstance[0];
+        ChannelInstance[] outputs = new ChannelInstance[]{createStreamChannelInstance()};
+        evaluate(source, inputs, outputs);
+        return ((StreamChannel.Instance) outputs[0]).<Record>provideStream().toList();
+    }
+
+    private static String toCountingUrl(Path file) {
+        return CountingLocalFileSystem.SCHEME + "://" + file.toAbsolutePath();
+    }
+
+    /**
+     * Copies the sample file and overwrites its data, but keeps its footer. Opening the file
+     * still works, but reading its records fails.
+     */
+    private static Path createFileWithBrokenData(Path dir) throws IOException {
+        byte[] bytes = Files.readAllBytes(Paths.get("src/test/resources/data.parquet"));
+        // A Parquet file ends with the footer, the footer length (4 bytes) and "PAR1" (4 bytes).
+        int footerLength = ByteBuffer.wrap(bytes, bytes.length - 8, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
+        int dataStart = 4; // after the leading "PAR1"
+        int dataEnd = bytes.length - 8 - footerLength;
+        Arrays.fill(bytes, dataStart, dataEnd, (byte) 0xFF);
+        return Files.write(dir.resolve("broken.parquet"), bytes);
     }
 
     /* The following lines were used to create the sample Parquet file.
