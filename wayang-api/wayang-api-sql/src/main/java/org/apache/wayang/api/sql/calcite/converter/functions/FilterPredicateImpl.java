@@ -60,21 +60,9 @@ public class FilterPredicateImpl implements FunctionDescriptor.SerializablePredi
                 case CAST -> input.get(0) instanceof Number ? widenToDouble.apply(input.get(0)) : ensureComparable.apply(input.get(0));
                 case SEARCH -> {
                     if (input.get(0) instanceof final ImmutableRangeSet range) {
-                        assert input.get(1) instanceof Comparable
-                                : "field is not comparable: " + input.get(1).getClass();
-                        final Comparable field = ensureComparable.apply(input.get(1));
-                        final Comparable left = ensureComparable.apply(range.span().lowerEndpoint());
-                        final Comparable right = ensureComparable.apply(range.span().upperEndpoint());
-                        final Range<Comparable> newRange = Range.closed(left, right);
-                        yield newRange.contains(field);
+                        yield search(input.get(1), range);
                     } else if (input.get(1) instanceof final ImmutableRangeSet range) {
-                        assert input.get(0) instanceof Comparable
-                                : "field is not comparable: " + input.get(0).getClass();
-                        final Comparable field = ensureComparable.apply(input.get(0));
-                        final Comparable left = ensureComparable.apply(range.span().lowerEndpoint());
-                        final Comparable right = ensureComparable.apply(range.span().upperEndpoint());
-                        final Range<Comparable> newRange = Range.closed(left, right);
-                        yield newRange.contains(field);
+                        yield search(input.get(0), range);
                     } else {
                         throw new UnsupportedOperationException("No range set found in SARG, input1: "
                                 + input.get(0).getClass() + ", input2: " + input.get(1).getClass());
@@ -82,6 +70,38 @@ public class FilterPredicateImpl implements FunctionDescriptor.SerializablePredi
                 }
                 default -> throw new UnsupportedOperationException("Kind not supported: " + kind);
             };
+        }
+
+        /**
+         * Java equivalent of SQL search, i.e. whether a field lies in one of the ranges of a Sarg.
+         *
+         * @param value the field
+         * @param rangeSet the ranges of the Sarg
+         * @return true if one of the ranges contains {@code value}
+         */
+        private static boolean search(final Object value, final ImmutableRangeSet<?> rangeSet) {
+            assert value instanceof Comparable : "field is not comparable: " + value.getClass();
+            final Comparable field = ensureComparable.apply(value);
+            // check each range, not the span: Sarg[1, 5] must not contain 3
+            return rangeSet.asRanges().stream().anyMatch(range -> widen(range).contains(field));
+        }
+
+        /**
+         * Applies {@link #ensureComparable} to the endpoints of a range, keeping its bound types.
+         *
+         * @param range a range of a Sarg, may be unbounded on either side
+         * @return the same range over widened endpoints
+         */
+        private static Range<Comparable> widen(final Range<?> range) {
+            if (range.hasLowerBound() && range.hasUpperBound()) {
+                return Range.range(ensureComparable.apply(range.lowerEndpoint()), range.lowerBoundType(),
+                        ensureComparable.apply(range.upperEndpoint()), range.upperBoundType());
+            } else if (range.hasLowerBound()) {
+                return Range.downTo(ensureComparable.apply(range.lowerEndpoint()), range.lowerBoundType());
+            } else if (range.hasUpperBound()) {
+                return Range.upTo(ensureComparable.apply(range.upperEndpoint()), range.upperBoundType());
+            }
+            return Range.all();
         }
 
         /**
