@@ -34,6 +34,8 @@
     </description>
 
       <properties>
+        <!-- Same version as in Spark, which also needs Arrow -->
+        <arrow.version>12.0.1</arrow.version>
         <iceberg.version>1.6.0</iceberg.version>
     </properties>
 
@@ -83,6 +85,16 @@
             <groupId>org.apache.parquet</groupId>
             <artifactId>parquet-hadoop</artifactId>
             <version>${parquet.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.arrow</groupId>
+            <artifactId>arrow-vector</artifactId>
+            <version>${arrow.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.arrow</groupId>
+            <artifactId>arrow-memory-netty</artifactId>
+            <version>${arrow.version}</version>
         </dependency>
         <dependency>
             <groupId>org.apache.commons</groupId>
