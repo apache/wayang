@@ -30,7 +30,6 @@ import org.apache.parquet.avro.AvroParquetReader;
 import org.apache.parquet.avro.AvroReadSupport;
 import org.apache.parquet.avro.AvroSchemaConverter;
 import org.apache.parquet.hadoop.ParquetReader;
-import org.apache.hadoop.fs.Path;
 
 import org.apache.parquet.hadoop.util.HadoopInputFile;
 import org.apache.parquet.io.InputFile;
@@ -85,7 +84,7 @@ public class JavaParquetSource extends ParquetSource implements JavaExecutionOpe
             AvroReadSupport.setAvroReadSchema(conf, schema);
             AvroReadSupport.setRequestedProjection(conf, schema);
 
-            InputFile file = HadoopInputFile.fromPath(new Path(urlStr), conf);
+            InputFile file = HadoopInputFile.fromPath(toHadoopPath(urlStr), conf);
 
             // Parse dates as logical types
             GenericData model = new GenericData();

@@ -39,6 +39,8 @@ import org.apache.wayang.core.plan.wayangplan.UnarySource;
 import org.apache.wayang.core.types.DataSetType;
 import org.apache.wayang.core.util.fs.FileSystems;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Optional;
 import java.util.OptionalLong;
 
@@ -92,13 +94,31 @@ public class ParquetSource extends UnarySource<Record> {
     }
 
     private static ParquetMetadata readMetadata(String inputUrl) {
-        Path path = new Path(inputUrl);
+        Path path = toHadoopPath(inputUrl);
 
         try (ParquetFileReader reader = ParquetFileReader.open(HadoopInputFile.fromPath(path, new org.apache.hadoop.conf.Configuration()))) {
             return reader.getFooter();
         } catch (Exception e) {
             throw new WayangException("Could not read metadata.", e);
         }
+    }
+
+    /**
+     * Converts an input URL to a Hadoop {@link Path}. {@link Path#Path(String)} does not decode escaped characters
+     * such as {@code %20}, so valid {@code file:} URLs are passed as {@link URI}s. Anything else is used as it is.
+     *
+     * @param inputUrl URL or path of the file to be read
+     * @return the {@link Path} of the file
+     */
+    protected static Path toHadoopPath(String inputUrl) {
+        if (inputUrl.startsWith("file:")) {
+            try {
+                return new Path(new URI(inputUrl));
+            } catch (URISyntaxException e) {
+                // Not a valid URL, e.g., because of an unescaped space. Use it as it is.
+            }
+        }
+        return new Path(inputUrl);
     }
 
     public String getInputUrl() { return this.inputUrl; }
