@@ -67,11 +67,9 @@ public class myMergeSort<Type0 extends Comparable<Type0>, Type1 extends Comparab
 
         // If list is already sorted, just copy from src to dest. This is an
         // optimization that results in faster sorts for nearly ordered lists.
-        if (c.compare(src.get(mid - 1)._1(), src.get(mid)._1()) <= 0) {
-            //System.arraycopy(src, low, dest, destLow, length);
-            int jjj = destLow;
-            for (int iii = low; iii < length; iii++) {
-                dest.set(jjj, src.get(iii));
+        if (c.compare(src.get(mid - 1), src.get(mid)) <= 0) {
+            for (int i = 0; i < length; i++) {
+                dest.set(destLow + i, src.get(low + i));
             }
             System.arraycopy(bSrc, low, bDst, destLow, length);
             return;

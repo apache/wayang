@@ -26,6 +26,7 @@ import org.apache.wayang.core.types.DataUnitType;
 import org.apache.wayang.java.channels.JavaChannelInstance;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -88,6 +89,66 @@ class JavaIEJoinOperatorTest extends JavaExecutionOperatorTestBase {
         assertEquals(2, result.size());
         //Assert.assertEquals(result.get(0), new Tuple2(1, "a"));
 
+    }
+
+    @Test
+    void testExecutionWithManyRecords() {
+        // With 7 or more records, the join sorts with a merge sort instead of an insertion sort.
+        // Keys are all different, so the expected result does not depend on how ties are handled.
+        List<Record> left = new ArrayList<>();
+        List<Record> right = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            left.add(new Record(10 * i + 5, 2 * ((7 * i) % 13) + 1));
+            right.add(new Record(10 * i, 2 * ((5 * i) % 11)));
+        }
+
+        // Expected result: every pair with left.0 > right.0 and left.1 < right.1.
+        List<String> expected = new ArrayList<>();
+        for (Record l : left) {
+            for (Record r : right) {
+                if (l.getInt(0) > r.getInt(0) && l.getInt(1) < r.getInt(1)) {
+                    expected.add(l + " " + r);
+                }
+            }
+        }
+        expected.sort(null);
+
+        JavaIEJoinOperator<Integer, Integer, Record> ieJoinOperator =
+                new JavaIEJoinOperator<Integer, Integer, Record>(
+                        DataSetType.createDefaultUnchecked(Record.class),
+                        DataSetType.createDefaultUnchecked(Record.class),
+                        new TransformationDescriptor<Record, Integer>(record -> (Integer) record.getField(0),
+                                DataUnitType.<Record>createBasic(Record.class),
+                                DataUnitType.<Integer>createBasicUnchecked(Integer.class)
+                        ),
+                        new TransformationDescriptor<Record, Integer>(record -> (Integer) record.getField(0),
+                                DataUnitType.<Record>createBasic(Record.class),
+                                DataUnitType.<Integer>createBasicUnchecked(Integer.class)
+                        ),
+                        IEJoinMasterOperator.JoinCondition.GreaterThan,
+                        new TransformationDescriptor<Record, Integer>(record -> (Integer) record.getField(1),
+                                DataUnitType.<Record>createBasic(Record.class),
+                                DataUnitType.<Integer>createBasicUnchecked(Integer.class)
+                        ),
+                        new TransformationDescriptor<Record, Integer>(record -> (Integer) record.getField(1),
+                                DataUnitType.<Record>createBasic(Record.class),
+                                DataUnitType.<Integer>createBasicUnchecked(Integer.class)
+                        ),
+                        IEJoinMasterOperator.JoinCondition.LessThan
+                );
+
+        JavaChannelInstance[] inputs = new JavaChannelInstance[]{
+                JavaExecutionOperatorTestBase.createStreamChannelInstance(left.stream()),
+                JavaExecutionOperatorTestBase.createStreamChannelInstance(right.stream())
+        };
+        JavaChannelInstance[] outputs = new JavaChannelInstance[]{JavaExecutionOperatorTestBase.createStreamChannelInstance()};
+        JavaExecutionOperatorTestBase.evaluate(ieJoinOperator, inputs, outputs);
+
+        List<String> result = outputs[0].<Tuple2<Record, Record>>provideStream()
+                .map(pair -> pair.field0 + " " + pair.field1)
+                .sorted()
+                .collect(Collectors.toList());
+        assertEquals(expected, result);
     }
 
 }
