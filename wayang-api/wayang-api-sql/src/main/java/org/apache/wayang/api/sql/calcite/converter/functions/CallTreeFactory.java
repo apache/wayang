@@ -95,6 +95,8 @@ final class Literal implements Node {
             case INTERVAL_DAY -> literal.getValueAs(BigDecimal.class).doubleValue();
             case DECIMAL      -> literal.getValueAs(BigDecimal.class).doubleValue();
             case CHAR         -> literal.getValueAs(String.class);
+            case BOOLEAN      -> literal.getValueAs(Boolean.class);
+            case NULL         -> null;
             case SARG         -> {
                 final Sarg<?> sarg = literal.getValueAs(Sarg.class);
                 assert sarg.rangeSet instanceof Serializable : "Sarg RangeSet was not serializable.";
