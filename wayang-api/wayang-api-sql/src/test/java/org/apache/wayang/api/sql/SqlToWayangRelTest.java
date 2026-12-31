@@ -800,6 +800,79 @@ class SqlToWayangRelTest {
     }
 
     @Test
+    void javaProjectComparisonsAndCaseWhen() throws Exception {
+        // Regression test for #941: comparisons and CASE WHEN in the SELECT list failed with
+        // UnsupportedOperationException in ProjectMapFuncImpl.deriveOperation.
+        final SqlContext sqlContext = this.createSqlContext("/data/exampleInt.csv");
+
+        final Tuple2<Collection<Record>, WayangPlan> comparison = this.buildCollectorAndWayangPlan(sqlContext,
+                "SELECT NAMEB > 1 AS S FROM fs.exampleInt");
+        PlanTraversal.upstream().traverse(comparison.field1.getSinks()).getTraversedNodes()
+                .forEach(node -> node.addTargetPlatform(Java.platform()));
+        sqlContext.execute(comparison.field1);
+        assertEquals(List.of(new Record(false), new Record(false), new Record(true)),
+                new ArrayList<>(comparison.field0));
+
+        final Tuple2<Collection<Record>, WayangPlan> caseWhen = this.buildCollectorAndWayangPlan(sqlContext,
+                "SELECT CASE WHEN NAMEB > 1 THEN 'big' ELSE 'small' END AS S FROM fs.exampleInt");
+        PlanTraversal.upstream().traverse(caseWhen.field1.getSinks()).getTraversedNodes()
+                .forEach(node -> node.addTargetPlatform(Java.platform()));
+        sqlContext.execute(caseWhen.field1);
+        // Calcite widens the shorter CHAR literal 'big' to match CHAR(5) 'small'
+        assertEquals(List.of(new Record("small"), new Record("small"), new Record("big  ")),
+                new ArrayList<>(caseWhen.field0));
+
+        final Tuple2<Collection<Record>, WayangPlan> caseWithoutElse = this.buildCollectorAndWayangPlan(sqlContext,
+                "SELECT CASE WHEN NAMEB > 1 THEN 'big' END AS S FROM fs.exampleInt");
+        PlanTraversal.upstream().traverse(caseWithoutElse.field1.getSinks()).getTraversedNodes()
+                .forEach(node -> node.addTargetPlatform(Java.platform()));
+        sqlContext.execute(caseWithoutElse.field1);
+        assertEquals(List.of(new Record((Object) null), new Record((Object) null), new Record("big")),
+                new ArrayList<>(caseWithoutElse.field0));
+
+        final Tuple2<Collection<Record>, WayangPlan> logicalAndComparisons = this.buildCollectorAndWayangPlan(
+                sqlContext,
+                "SELECT NAMEB = 1, NAMEB <> 1, NAMEB < 2, NAMEB <= 1, NAMEB >= 2, NOT (NAMEB > 1), NAMEB = 1 AND NAMEC = 1, NAMEB > 1 OR NAMEC = 2 FROM fs.exampleInt");
+        PlanTraversal.upstream().traverse(logicalAndComparisons.field1.getSinks()).getTraversedNodes()
+                .forEach(node -> node.addTargetPlatform(Java.platform()));
+        sqlContext.execute(logicalAndComparisons.field1);
+        assertEquals(List.of(
+                new Record(true, false, true, true, false, true, true, false),
+                new Record(true, false, true, true, false, true, true, false),
+                new Record(false, true, false, false, true, false, false, true)),
+                new ArrayList<>(logicalAndComparisons.field0));
+    }
+
+    @Test
+    void javaProjectNullChecksAndLike() throws Exception {
+        final RexBuilder rb = new RexBuilder(new JavaTypeFactoryImpl());
+        final RelDataTypeFactory typeFactory = rb.getTypeFactory();
+        final RelDataType strType = typeFactory.createSqlType(SqlTypeName.VARCHAR);
+        final RelDataType intType = typeFactory.createSqlType(SqlTypeName.INTEGER);
+        final RelDataType rowType = typeFactory.createStructType(
+                Arrays.asList(strType, intType), Arrays.asList("s", "n"));
+
+        final RexNode sRef = rb.makeInputRef(rowType, 0);
+        final RexNode nRef = rb.makeInputRef(rowType, 1);
+
+        final ProjectMapFuncImpl impl = new ProjectMapFuncImpl(Arrays.asList(
+                rb.makeCall(SqlStdOperatorTable.IS_NULL, sRef),
+                rb.makeCall(SqlStdOperatorTable.IS_NOT_NULL, sRef),
+                rb.makeCall(SqlStdOperatorTable.LIKE, sRef, rb.makeLiteral("te%")),
+                rb.makeCall(SqlStdOperatorTable.LIKE, sRef, rb.makeLiteral("a\\_b"), rb.makeLiteral("\\")),
+                rb.makeCall(SqlStdOperatorTable.EQUALS, nRef, nRef),
+                rb.makeCall(SqlStdOperatorTable.NOT_EQUALS, rb.makeExactLiteral(java.math.BigDecimal.ONE), nRef),
+                rb.makeCall(SqlStdOperatorTable.CASE,
+                        rb.makeCall(SqlStdOperatorTable.GREATER_THAN, nRef, rb.makeExactLiteral(java.math.BigDecimal.ONE)),
+                        rb.makeLiteral(true),
+                        rb.makeLiteral(false))));
+
+        assertEquals(new Record(false, true, true, false, true, true, true), impl.apply(new Record("test", 2)));
+        assertEquals(new Record(false, true, false, true, true, false, false), impl.apply(new Record("a_b", 1)));
+        assertEquals(new Record(true, false, false, false, null, null, false), impl.apply(new Record(null, null)));
+    }
+
+    @Test
     void exampleFilterTableRefToTableRef() throws Exception {
         final SqlContext sqlContext = createSqlContext("/data/exampleRefToRef.csv");
 
