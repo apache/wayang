@@ -40,6 +40,8 @@ public class ProjectMapFuncImpl implements
     }
 
     class ProjectCallTreeFactory implements CallTreeFactory {
+        private static final SqlFunctions.LikeFunction LIKE_FUNCTION = new SqlFunctions.LikeFunction();
+
         public SerializableFunction<List<Object>, Object> deriveOperation(final SqlKind kind, final SqlTypeName returnType) {
             return input ->
                 switch (kind) {
@@ -50,9 +52,15 @@ public class ProjectMapFuncImpl implements
                     case NOT -> input.get(0) == null ? null : !(boolean) input.get(0);
                     case IS_NULL -> input.get(0) == null;
                     case IS_NOT_NULL -> input.get(0) != null;
-                    case LIKE -> like((String) input.get(0), (String) input.get(1));
+                    case LIKE -> like(
+                            (String) input.get(0),
+                            (String) input.get(1),
+                            input.size() == 3 ? (String) input.get(2) : null);
                     case EQUALS -> isEqualTo(input.get(0), input.get(1));
-                    case NOT_EQUALS -> !isEqualTo(input.get(0), input.get(1));
+                    case NOT_EQUALS -> {
+                        final Boolean eq = isEqualTo(input.get(0), input.get(1));
+                        yield eq == null ? null : !eq;
+                    }
                     case GREATER_THAN -> {
                         final Integer cmp = compare(input.get(0), input.get(1));
                         yield cmp == null ? null : cmp > 0;
@@ -89,14 +97,17 @@ public class ProjectMapFuncImpl implements
             return ((Number) o).doubleValue();
         }
 
-        private static boolean like(final String s1, final String s2) {
-            return s1 != null && s2 != null && new SqlFunctions.LikeFunction().like(s1, s2);
+        private static boolean like(final String s1, final String s2, final String escape) {
+            if (s1 == null || s2 == null) {
+                return false;
+            }
+            return escape == null ? LIKE_FUNCTION.like(s1, s2) : LIKE_FUNCTION.like(s1, s2, escape);
         }
 
-        private static boolean isEqualTo(final Object o1, final Object o2) {
-            return Objects.equals(
-                    FilterPredicateImpl.ensureComparable.apply(o1),
-                    FilterPredicateImpl.ensureComparable.apply(o2));
+        private static Boolean isEqualTo(final Object o1, final Object o2) {
+            final Comparable c1 = FilterPredicateImpl.ensureComparable.apply(o1);
+            final Comparable c2 = FilterPredicateImpl.ensureComparable.apply(o2);
+            return c1 == null || c2 == null ? null : Objects.equals(c1, c2);
         }
 
         @SuppressWarnings({ "rawtypes", "unchecked" })

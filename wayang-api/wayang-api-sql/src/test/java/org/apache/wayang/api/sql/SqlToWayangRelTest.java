@@ -859,13 +859,17 @@ class SqlToWayangRelTest {
                 rb.makeCall(SqlStdOperatorTable.IS_NULL, sRef),
                 rb.makeCall(SqlStdOperatorTable.IS_NOT_NULL, sRef),
                 rb.makeCall(SqlStdOperatorTable.LIKE, sRef, rb.makeLiteral("te%")),
+                rb.makeCall(SqlStdOperatorTable.LIKE, sRef, rb.makeLiteral("a\\_b"), rb.makeLiteral("\\")),
+                rb.makeCall(SqlStdOperatorTable.EQUALS, nRef, nRef),
+                rb.makeCall(SqlStdOperatorTable.NOT_EQUALS, rb.makeExactLiteral(java.math.BigDecimal.ONE), nRef),
                 rb.makeCall(SqlStdOperatorTable.CASE,
                         rb.makeCall(SqlStdOperatorTable.GREATER_THAN, nRef, rb.makeExactLiteral(java.math.BigDecimal.ONE)),
                         rb.makeLiteral(true),
                         rb.makeLiteral(false))));
 
-        assertEquals(new Record(false, true, true, true), impl.apply(new Record("test", 2)));
-        assertEquals(new Record(true, false, false, false), impl.apply(new Record(null, null)));
+        assertEquals(new Record(false, true, true, false, true, true, true), impl.apply(new Record("test", 2)));
+        assertEquals(new Record(false, true, false, true, true, false, false), impl.apply(new Record("a_b", 1)));
+        assertEquals(new Record(true, false, false, false, null, null, false), impl.apply(new Record(null, null)));
     }
 
     @Test
