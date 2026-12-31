@@ -59,6 +59,12 @@ public class WayangAggregateVisitor extends WayangRelNodeVisitor<WayangAggregate
         final Operator childOp = wayangRelConverter.convert(wayangRelNode.getInput(0));
 
         final List<AggregateCall> aggregateCalls = wayangRelNode.getAggCallList();
+        for (final AggregateCall aggregateCall : aggregateCalls) {
+            if (aggregateCall.hasFilter()) {
+                throw new UnsupportedOperationException(
+                        "FILTER (WHERE ...) on aggregates is not supported yet: " + aggregateCall);
+            }
+        }
         final HashSet<Integer> groupingFields = new HashSet<>(wayangRelNode.getGroupSet().asSet());
 
         final MapOperator<Record, Record> mapOperator = new MapOperator<>(
