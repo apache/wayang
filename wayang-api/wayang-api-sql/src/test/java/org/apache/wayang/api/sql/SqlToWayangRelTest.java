@@ -19,6 +19,7 @@ package org.apache.wayang.api.sql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.mockito.Mockito.mock;
@@ -381,6 +382,16 @@ class SqlToWayangRelTest {
                 this.executeGlobalAggregate("SELECT SUM(NAMEB), MAX(NAMEB) FROM fs.exampleInt", Java.platform()));
         assertEquals(List.of(new Record(3, 4)),
                 this.executeGlobalAggregate("SELECT COUNT(*), SUM(NAMEB) FROM fs.exampleInt", Java.platform()));
+    }
+
+    @Test
+    void aggregateWithFilterIsRejected() {
+        // Regression test for #947: FILTER was ignored, so the aggregate ran over all rows
+        final UnsupportedOperationException exception = assertThrows(UnsupportedOperationException.class,
+                () -> this.executeGlobalAggregate(
+                        "SELECT SUM(NAMEB) FILTER (WHERE NAMEB > 1), SUM(NAMEB) FROM fs.exampleInt",
+                        Java.platform()));
+        assertTrue(exception.getMessage().contains("FILTER"), "got: " + exception.getMessage());
     }
 
     @Test
