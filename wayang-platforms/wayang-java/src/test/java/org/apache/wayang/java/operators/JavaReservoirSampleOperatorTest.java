@@ -60,29 +60,65 @@ class JavaReservoirSampleOperatorTest extends JavaExecutionOperatorTestBase {
     }
 
     @Test
+    void testUnknownDatasetSizeExecution() {
+        Stream<Integer> inputStream = Stream.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        final int sampleSize = 5;
+
+        JavaReservoirSampleOperator<Integer> sampleOperator =
+                new JavaReservoirSampleOperator<>(
+                        iterationNumber -> sampleSize,
+                        DataSetType.createDefaultUnchecked(Integer.class),
+                        iterationNumber -> 42L
+                );
+
+        JavaChannelInstance[] inputs = new JavaChannelInstance[]{createStreamChannelInstance(inputStream)};
+        JavaChannelInstance[] outputs = new JavaChannelInstance[]{createCollectionChannelInstance()};
+
+        evaluate(sampleOperator, inputs, outputs);
+
+        final List<Integer> result = outputs[0].<Integer>provideStream().collect(Collectors.toList());
+        assertEquals(sampleSize, result.size());
+    }
+
+    @Test
     void testLargerSampleExecution() {
-        // Prepare test data.
         Stream<Integer> inputStream = Stream.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
 
-        // Build the distinct operator.
-        JavaRandomSampleOperator<Integer> sampleOperator =
-                new JavaRandomSampleOperator<>(
-                        iterationNumber -> 15, // sample size larger than dataset size
+        JavaReservoirSampleOperator<Integer> sampleOperator =
+                new JavaReservoirSampleOperator<>(
+                        iterationNumber -> 15,
                         DataSetType.createDefaultUnchecked(Integer.class),
                         iteration -> 42L
                 );
         sampleOperator.setDatasetSize(10);
 
         JavaChannelInstance[] inputs = new JavaChannelInstance[]{createStreamChannelInstance(inputStream)};
-        JavaChannelInstance[] outputs = new JavaChannelInstance[]{createStreamChannelInstance()};
+        JavaChannelInstance[] outputs = new JavaChannelInstance[]{createCollectionChannelInstance()};
 
-        // Execute.
         evaluate(sampleOperator, inputs, outputs);
 
-        // Verify the outcome.
         final List<Integer> result = outputs[0].<Integer>provideStream().collect(Collectors.toList());
         assertEquals(10, result.size());
+    }
 
+    @Test
+    void testUnknownDatasetSizeWithSampleLargerThanInput() {
+        Stream<Integer> inputStream = Stream.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+
+        JavaReservoirSampleOperator<Integer> sampleOperator =
+                new JavaReservoirSampleOperator<>(
+                        iterationNumber -> 15,
+                        DataSetType.createDefaultUnchecked(Integer.class),
+                        iteration -> 42L
+                );
+
+        JavaChannelInstance[] inputs = new JavaChannelInstance[]{createStreamChannelInstance(inputStream)};
+        JavaChannelInstance[] outputs = new JavaChannelInstance[]{createCollectionChannelInstance()};
+
+        evaluate(sampleOperator, inputs, outputs);
+
+        final List<Integer> result = outputs[0].<Integer>provideStream().collect(Collectors.toList());
+        assertEquals(10, result.size());
     }
 
 }
